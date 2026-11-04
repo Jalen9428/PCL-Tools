@@ -420,3 +420,6 @@ p { margin: 0; }
   transform: none !important;
   transition: none !important;
 }
+
+.section__more { display: flex; justify-content: center; margin-top: 26px; }
+.section__more .btn { gap: 8px; }
