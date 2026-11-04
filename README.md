@@ -438,7 +438,8 @@ site\
 ## 十三、源码与发布
 
 - 仓库：<https://github.com/Jalen9428/PCL-Tools>（MIT）
-- Release 里附编译好的 PCL Tools.exe，与官网下载的是同一个文件
+- 最新版下载：<https://github.com/Jalen9428/PCL-Tools/releases/latest>（Release 里附编译好的 `PCL-Tools.exe`，与官网下载的是同一个文件）
+- 版本标签：`v2.2.0.0`、`v2.1.0.0`…；`git tag` 与 `AssemblyInfo.cs` 的版本号保持一致
 - 仓库结构（不带本地备份与截图原件）：
 
 ```text
