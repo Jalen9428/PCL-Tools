@@ -24,6 +24,7 @@
     <a href="#shots">界面</a>
     <a href="#changelog">更新</a>
     <a href="#download">下载</a>
+    <a class="nav__gh" href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <div class="nav__actions">
     <button class="theme-toggle" id="themeToggle" title="切换深浅色" aria-label="切换深浅色">
@@ -53,11 +54,11 @@
       <div class="hero__cta rise" style="--d:250ms">
         <a class="btn btn--lg" href="download/PCL%20Tools.exe" download>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.6v10.2M7.6 9.8 12 14.2l4.4-4.4M4.5 17.4v2.2h15v-2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          下载 2.1.0.0
+          下载 2.2.0.0
         </a>
         <a class="btn btn--ghost btn--lg" href="#changelog">看看更新了什么</a>
       </div>
-      <p class="hero__meta rise" style="--d:330ms">Windows 10 / 11 · 535 KB · 免安装 · 需要 .NET Framework 4.8</p>
+      <p class="hero__meta rise" style="--d:330ms">Windows 10 / 11 · 539 KB · 免安装 · 需要 .NET Framework 4.8</p>
     </div>
   </section>
 
@@ -90,7 +91,7 @@
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.8a12 12 0 0 1 0 16.4M3.8 12h16.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
         </div>
         <h3>主题列表</h3>
-        <p>15 个内置主题加一个隐藏的星空蓝（42），点一下就写进 UiLauncherTheme。秋仪金和自定义按 PCL 自己的规则判定，不会混进解锁列表。</p>
+        <p>15 个内置主题加一个隐藏的星空蓝（42），点一下就写进 UiLauncherTheme，也能反过来把某个主题锁回隐藏状态。秋仪金和自定义按 PCL 自己的规则判定，不会混进解锁列表。</p>
         <p class="card__foot">还能把星空蓝塞进设置页，变成第 16 个按钮</p>
       </article>
 
@@ -143,7 +144,14 @@
     </div>
     <ol class="log">
       <li class="log__item reveal">
-        <div class="log__meta"><span class="tag tag--new">最新</span><time>2026-11-04</time><b>2.1.0.0</b></div>
+        <div class="log__meta"><span class="tag tag--new">最新</span><time>2026-11-04</time><b>2.2.0.0</b></div>
+        <ul>
+          <li>主题列表新增锁定：选中的主题可以单独锁定或解锁，也能一键锁定全部普通隐藏主题。</li>
+          <li>源码开源到 <a href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">GitHub</a>，Release 里附了编译好的 exe。</li>
+        </ul>
+      </li>
+      <li class="log__item reveal">
+        <div class="log__meta"><time>2026-11-04</time><b>2.1.0.0</b></div>
         <ul>
           <li>新增「今日人品」页：按分值枚举下次出现的日期，或按日期反算分值。</li>
           <li>新增检查更新：从本站 version.json 读取版本号，对比后直接给下载入口。</li>
@@ -174,7 +182,7 @@
       <div class="download__right">
         <a class="btn btn--lg btn--full" href="download/PCL%20Tools.exe" download>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.6v10.2M7.6 9.8 12 14.2l4.4-4.4M4.5 17.4v2.2h15v-2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          下载 2.1.0.0 · 535 KB
+          下载 2.2.0.0 · 539 KB
         </a>
         <p class="download__file">PCL Tools.exe</p>
       </div>
@@ -183,7 +191,7 @@
     <div class="fineprint reveal">
       <div>
         <h4>文件校验</h4>
-        <code class="hash" id="hash">6CC90FBF270B61F0A16FB39B53FC7218411DEB1AFCEAEF1DDDFC7CCF29BB66BF</code>
+        <code class="hash" id="hash">9DCE13E393F2F899F4744BA9B2FE3D247968C662298572DCD1577F01753B957C</code>
         <button class="copy" id="copyHash" type="button">复制</button>
       </div>
       <div>
@@ -204,7 +212,7 @@
       <img src="assets/icon-256.png" alt="" width="26" height="26">
       <span>PCL Tools</span>
     </div>
-    <p>pt.laijalen.cn · 与 Meloong-Git/PCL 无隶属关系</p>
+    <p>pt.laijalen.cn · 源码在 <a href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">GitHub</a> · 与 Meloong-Git/PCL 无隶属关系</p>
     <p class="footer__small">图标与配色致敬 PCL 启动器。本站不使用 Cookie，也不收集任何数据。</p>
   </div>
 </footer>

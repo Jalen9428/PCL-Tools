@@ -1,13 +1,11 @@
-{
-  "name": "PCL Tools",
-  "version": "2.1.0.0",
+﻿{
+  "version": "2.2.0.0",
   "date": "2026-11-04",
-  "download": "https://pt.laijalen.cn/download/PCL%20Tools.exe",
-  "site": "https://pt.laijalen.cn/",
+  "download": "download/PCL%20Tools.exe",
+  "size": 551936,
+  "sha256": "9DCE13E393F2F899F4744BA9B2FE3D247968C662298572DCD1577F01753B957C",
   "notes": [
-    "新增「今日人品」页：按分值枚举下次出现的日期，或按日期反算分值",
-    "新增检查更新：读取本站 version.json 并给出下载入口",
-    "更换新图标（基于 PCL 六边形）",
-    "底部状态栏加入版本号、检查更新与官网入口"
+    "主题列表新增锁定：选中主题后可单独锁定/解锁，也能一键锁定全部普通隐藏主题。",
+    "源码开源到 GitHub（Jalen9428/PCL-Tools），Release 附编译好的 exe。"
   ]
 }
