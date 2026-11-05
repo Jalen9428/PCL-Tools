@@ -194,7 +194,6 @@ namespace PclTools
         private Button btnRestore;
         private Button btnRefreshPatch;
         private Button btnRestoreUpdate;
-        private Button btnHideTheme42;
 
         private DataGrid lvThemes;
         private TextBlock labThemeNow;
@@ -674,12 +673,12 @@ namespace PclTools
             rowU.Children.Add(btnUnlockTheme);
             rowU.Children.Add(chkSetTheme);
             g3.Children.Add(rowU);
-            g3.Children.Add(new TextBlock { Text = "② 让上面算出的土豆码被本机 PCL 接受（替换内置验证公钥，官方码将失效，可一键还原）", Foreground = new SolidColorBrush(Color.FromRgb(150, 96, 30)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 6) });
+            g3.Children.Add(new TextBlock { Text = "② 让上面算出的土豆码被本机 PCL 接受（装双公钥，官方码仍然可用，可一键还原）", Foreground = new SolidColorBrush(Color.FromRgb(150, 96, 30)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 6) });
             var rowK = new StackPanel { Orientation = Orientation.Horizontal };
-            rowK.Children.Add(MakeButton("② 安装本机公钥", false, delegate { InstallKey(); }));
+            rowK.Children.Add(MakeButton("② 安装双公钥（官方码继续可用）", false, delegate { InstallKey(); }));
             rowK.Children.Add(MakeButton("还原原版公钥", false, delegate { RestoreKey(); }));
             g3.Children.Add(rowK);
-            g3.Children.Add(new TextBlock { Text = "提示：PCL 的土豆码是 ECDSA P-256 签名，官方码必须由官方私钥签发。本工具的两种路径都能让活跃橙真正可用，详见 README。安装本机公钥后，官方签发的新土豆码将不再被接受。", Foreground = PclTheme.Brush(TextGray), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), FontSize = 12 });
+            g3.Children.Add(new TextBlock { Text = "提示：PCL 的土豆码是 ECDSA P-256 签名。安装双公钥后，PCL 会同时接受官方土豆码和本机密钥签发的土豆码；还原可恢复原版。详见 README。", Foreground = PclTheme.Brush(TextGray), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), FontSize = 12 });
             sp.Children.Add(MakeCard("3. 解锁活跃橙（主题 9）", g3));
 
             page.Children.Add(WrapScroll(sp));
@@ -717,12 +716,9 @@ namespace PclTools
             btnAdd.ToolTip = "复制到 PCL\\Pictures，重名自动加序号";
             var btnDel = MakeButton("删除选中", false, delegate { DeleteBackgroundImage(); });
             var btnOpen = MakeButton("打开文件夹", false, delegate { OpenBackgroundFolder(); });
-            var btnApply = MakeButton("让 PCL 立刻换一张", false, delegate { RefreshPclBackground(); });
-            btnApply.ToolTip = "PCL 正在运行时，通过界面自动化点一下它的随机背景按钮";
             bp.Children.Add(btnAdd);
             bp.Children.Add(btnDel);
             bp.Children.Add(btnOpen);
-            bp.Children.Add(btnApply);
             Grid.SetRow(bp, 2);
             body.Children.Add(bp);
 
@@ -805,17 +801,6 @@ namespace PclTools
             catch (Exception ex) { Log("打开文件夹失败：" + ex.Message); }
         }
 
-        private void RefreshPclBackground()
-        {
-            if (PclBridge.Running && PclBridge.RefreshBackground())
-            {
-                Log("已通知 PCL 换一张背景图。");
-                return;
-            }
-            Log(PclBridge.Running
-                ? "PCL 正在运行，但没能点到它的随机背景按钮；可以在 PCL「设置 → 个性化」里手动点一下。"
-                : "PCL 没在运行。图片已经放进文件夹，下次启动 PCL 会随机用到。");
-        }
         private UIElement BuildJrrpPage(Grid page)
         {
             var sp = new StackPanel();
@@ -1079,15 +1064,9 @@ namespace PclTools
             };
             PclTheme.Track(delegate
             {
-                if (primary)
-                {
-                    b.BorderBrush = PclTheme.Brush(PclTheme.Main);
-                }
-                else
-                {
-                    b.Foreground = PclTheme.Brush(PclTheme.MainPress);
-                    b.BorderBrush = PclTheme.Brush(PclTheme.Main);
-                }
+                b.Background = primary ? PclTheme.Brush(PclTheme.Main) : Brushes.White;
+                b.Foreground = primary ? Brushes.White : PclTheme.Brush(PclTheme.MainPress);
+                b.BorderBrush = PclTheme.Brush(PclTheme.Main);
             });
             if (handler != null) b.Click += handler;
             return b;
@@ -1503,11 +1482,6 @@ namespace PclTools
             string now = pclExe != null ? Core.ReadThemeInIni(pclExe) : null;
             if (now != null && int.TryParse(now, out cur) && cur == 14)
                 PclTheme.Apply(new int[] { 14, hue, sat, light, delta });
-            if (toPcl && PclBridge.Running)
-            {
-                if (PclBridge.SetCustomColor(hue, sat, light, delta)) Log("已让 PCL 立刻套用新的自定义颜色。");
-                else Log("PCL 正在运行，但没能自动拖动它的滑块；重启 PCL 后同样会生效。");
-            }
         }
 
         private void ApplyCustomColor(bool toPcl)
@@ -1567,12 +1541,20 @@ namespace PclTools
             if ((DateTime.Now - lastIniReload).TotalMilliseconds < 120) return;
             if ((DateTime.Now - lastColorWrite).TotalMilliseconds < 900) return;
             lastIniReload = DateTime.Now;
-            int before = PclTheme.ThemeId;
-            PclTheme.Load(pclExe);
-            UpdateThemeLabel();
-            if (PclTheme.ThemeId != before &&
-                (currentPage == 1 || currentPage == 4))
-                Log("检测到 PCL 主题变化，已同步为 " + PclTheme.ThemeId + "。");
+            try
+            {
+                int before = PclTheme.ThemeId;
+                PclTheme.Load(pclExe);
+                UpdateThemeLabel();
+                if (PclTheme.ThemeId != before &&
+                    (currentPage == 1 || currentPage == 4))
+                    Log("检测到 PCL 主题变化，已同步为 " + PclTheme.ThemeId + "。");
+            }
+            catch (Exception ex)
+            {
+                // PCL 正在写 Setup.ini 时可能短暂占用文件，忽略即可，下一次变更还会再来
+                Log("读取 PCL 主题设置失败（已忽略）：" + ex.Message);
+            }
         }
         private void RefreshThemeList()
         {
@@ -1613,11 +1595,7 @@ namespace PclTools
                 if (id == 42 && !running)
                     Log("星空蓝（42）已写入 Setup.ini；PCL 设置页不会多出按钮（那是编译进界面的固定列表），但启动后主题与标题栏即变为星空蓝。");
                 if (running)
-                {
-                    Log("检测到 PCL 正在运行，正在通知它立刻切换…");
-                    if (PclBridge.SelectTheme(id)) Log("已让 PCL 立刻切到「" + t.Name + "」。");
-                    else Log("没能通过界面自动化切换（PCL 可能不在设置页，或控件没找到）；重启 PCL 后同样会生效。");
-                }
+                    Log("PCL 正在运行：主题已写入 Setup.ini，重启 PCL 后生效。");
                 RefreshThemeList();
                 PclTheme.Load(pclExe);
                 UpdateThemeLabel();

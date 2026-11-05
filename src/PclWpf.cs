@@ -505,11 +505,52 @@ namespace PclTools
             return Path.Combine(Path.GetDirectoryName(exePath), @"PCL\Setup.ini");
         }
 
+        /// <summary>以共享方式读文本行，避免 PCL 正占用 Setup.ini 时抛 IOException。</summary>
+        internal static string[] ReadAllLinesShared(string path, int retries)
+        {
+            for (int i = 0; i < retries; i++)
+            {
+                try
+                {
+                    using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var sr = new StreamReader(fs, Encoding.UTF8))
+                    {
+                        var list = new List<string>();
+                        string line;
+                        while ((line = sr.ReadLine()) != null) list.Add(line);
+                        return list.ToArray();
+                    }
+                }
+                catch (IOException) { System.Threading.Thread.Sleep(40); }
+                catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(40); }
+            }
+            return null;
+        }
+        /// <summary>重试式整文件写入，避免 PCL 占用 Setup.ini 时失败。</summary>
+        internal static bool WriteAllLinesShared(string path, string[] lines)
+        {
+            string tmp = path + ".pcltools.tmp";
+            try { File.WriteAllLines(tmp, lines, new UTF8Encoding(false)); }
+            catch (IOException) { return false; }
+            for (int i = 0; i < 10; i++)
+            {
+                try
+                {
+                    File.Copy(tmp, path, true);
+                    File.Delete(tmp);
+                    return true;
+                }
+                catch (IOException) { System.Threading.Thread.Sleep(50); }
+                catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(50); }
+            }
+            try { File.Delete(tmp); } catch { }
+            return false;
+        }
         public static string ReadThemeInIni(string exePath)
         {
             string ini = SetupIniPath(exePath);
             if (!File.Exists(ini)) return null;
-            foreach (string line in File.ReadAllLines(ini, Encoding.UTF8))
+            string[] sharedLines = ReadAllLinesShared(ini, 6); if (sharedLines == null) return null; foreach (string line in sharedLines)
             {
                 string t = line.Trim();
                 if (t.StartsWith("UiLauncherTheme:", StringComparison.OrdinalIgnoreCase))
@@ -522,7 +563,8 @@ namespace PclTools
         {
             string ini = SetupIniPath(exePath);
             if (!File.Exists(ini)) return;
-            string[] lines = File.ReadAllLines(ini, Encoding.UTF8);
+            string[] lines = ReadAllLinesShared(ini, 6);
+            if (lines == null) return;
             bool done = false;
             for (int i = 0; i < lines.Length; i++)
             {
@@ -535,7 +577,7 @@ namespace PclTools
             }
             var list = new List<string>(lines);
             if (!done) list.Add("UiLauncherTheme:" + id.ToString());
-            File.WriteAllLines(ini, list.ToArray(), new UTF8Encoding(false));
+            WriteAllLinesShared(ini, list.ToArray());
         }
 
         // ---------------- 主题与外观设置（Setup.ini） ----------------
@@ -543,7 +585,7 @@ namespace PclTools
         {
             string ini = SetupIniPath(exePath);
             if (!File.Exists(ini)) return null;
-            foreach (string line in File.ReadAllLines(ini, Encoding.UTF8))
+            string[] sharedLines = ReadAllLinesShared(ini, 6); if (sharedLines == null) return null; foreach (string line in sharedLines)
             {
                 string t = line.Trim();
                 if (t.StartsWith(key + ":", StringComparison.OrdinalIgnoreCase))
@@ -556,7 +598,9 @@ namespace PclTools
         {
             string ini = SetupIniPath(exePath);
             if (!File.Exists(ini)) return;
-            var lines = new List<string>(File.ReadAllLines(ini, Encoding.UTF8));
+            string[] sharedNow = ReadAllLinesShared(ini, 6);
+            if (sharedNow == null) return;
+            var lines = new List<string>(sharedNow);
             bool done = false;
             for (int i = 0; i < lines.Count; i++)
             {
@@ -568,7 +612,7 @@ namespace PclTools
                 }
             }
             if (!done) lines.Add(key + ":" + value);
-            File.WriteAllLines(ini, lines.ToArray(), new UTF8Encoding(false));
+            WriteAllLinesShared(ini, lines.ToArray());
         }
 
         /// <summary>读取主题设置：{theme, hue, sat, light, delta}；theme 为 -1 表示没读到。</summary>
@@ -637,9 +681,24 @@ namespace PclTools
 
         public static bool PublicKeyInstalled(string exePath, string pubB64)
         {
+            // 新方案：exe 里多了一个 PCL.DualVerify 类型
+            if (HasDualVerify(exePath)) return true;
+            // 旧方案：把内置公钥字符串等长替换成本机公钥
             byte[] data = File.ReadAllBytes(exePath);
             byte[] mine = Encoding.Unicode.GetBytes(pubB64);
             return IndexOf(data, mine) >= 0;
+        }
+
+        /// <summary>exe 里是否已有 PCL.DualVerify（双公钥方案）。用元数据字符串判断，比开 Cecil 稳。</summary>
+        public static bool HasDualVerify(string exePath)
+        {
+            if (!File.Exists(exePath)) return false;
+            try
+            {
+                byte[] data = File.ReadAllBytes(exePath);
+                return IndexOf(data, Encoding.UTF8.GetBytes("DualVerify")) >= 0;
+            }
+            catch { return false; }
         }
 
         public static int IndexOf(byte[] hay, byte[] needle)
@@ -656,21 +715,9 @@ namespace PclTools
         public static string InstallPublicKey(string exePath, string newPubB64)
         {
             if (newPubB64.Length != OfficialPub.Length)
-                throw new Exception("公钥长度不匹配，无法等长替换");
-            string bak = BackupPath(exePath);
-            if (!File.Exists(bak)) File.Copy(exePath, bak, false);
-            byte[] data = File.ReadAllBytes(exePath);
-            byte[] off = Encoding.Unicode.GetBytes(OfficialPub);
-            byte[] mine = Encoding.Unicode.GetBytes(newPubB64);
-            int idx = IndexOf(data, off);
-            if (idx < 0)
-            {
-                if (IndexOf(data, mine) >= 0) return "已经安装过本机公钥，无需重复操作";
-                throw new Exception("在 PCL 主程序中未找到内置公钥常量（版本可能已变化）");
-            }
-            Buffer.BlockCopy(mine, 0, data, idx, mine.Length);
-            File.WriteAllBytes(exePath, data);
-            return "已替换内置公钥（原公钥备份于 backup\\" + Path.GetFileName(bak) + "）";
+                throw new Exception("公钥长度不匹配");
+            if (PublicKeyInstalled(exePath, newPubB64)) return "已经安装过双公钥，无需重复操作";
+            return Patcher.ApplyDualVerify(exePath, OfficialPub, newPubB64);
         }
 
         public static string RestoreOfficialKey(string exePath)
@@ -1003,7 +1050,8 @@ namespace PclTools
                         }
                         theme42 = hasTitle && hasTip && hasMove14;
                     }
-                }
+                }
+
 
                 asm.Dispose();
             }
@@ -1033,6 +1081,9 @@ namespace PclTools
 
             // 备份（仅在备份不存在时）
             string bak = Core.BackupPath(exe);
+
+            // 记录当前是否已装双公钥：还原原版会把它一起冲掉，打完补丁后要补回去
+            bool hadDual = Core.HasDualVerify(exe);
 
             // 已全部应用则直接返回，避免重复打补丁
             var before = GetStatus(exe);
@@ -1094,7 +1145,22 @@ namespace PclTools
                 PatchPageInstanceModDisabled(m); done++; log("  [8/11] 实例禁用页下载按钮  ✓");
                 PatchPageLaunchLeft(m); done++; log("  [9/11] 启动页“下载游戏”  ✓");
                 PatchPageResource(m); done++; log("  [10/11] 社区资源“安装整合包”  ✓");
-                PatchP7(m); done++; log("  [11/11] 禁用自更新  ✓");
+                PatchP7(m); done++; log("  [11/11] 禁用自更新  ✓");
+
+                // 原来装过双公钥的话，这里补回来（官方码与本机码都继续可用）
+                if (hadDual)
+                {
+                    try
+                    {
+                        var mineKey = Core.LoadOrCreateKey();
+                        if (PatchDualVerify(m, Core.OfficialPub, mineKey.PubB64))
+                            log("  [保留] 双公钥校验（官方码 + 本机码）  ✓");
+                        else
+                            log("  [保留] 双公钥校验已存在  ✓");
+                    }
+                    catch (Exception ex) { log("  [保留] 双公钥校验恢复失败：" + ex.Message); }
+                }
+
 
                 Verify(m);
                 log("写盘前校验通过（无悬空引用）");
@@ -1132,6 +1198,111 @@ namespace PclTools
         }
 
         // ---------------- 只把星空蓝按钮加入 PCL 设置页 ----------------
+        // ---------------- 双公钥：官方码与本机码同时可用 ----------------
+        public static string ApplyDualVerify(string exe, string officialPub, string minePub)
+        {
+            if (exe == null || !File.Exists(exe)) throw new Exception("未找到 PCL 主程序");
+            if (Core.PclRunning()) throw new Exception("请先退出 PCL 再操作");
+            string bak = Core.BackupPath(exe);
+            if (!File.Exists(bak)) File.Copy(exe, bak, false);
+            string tmp = exe + ".pcltools.tmp";
+            string depDir = null;
+            try
+            {
+                depDir = ExtractDependencies(exe);
+                var resolver = new Mono.Cecil.DefaultAssemblyResolver();
+                resolver.AddSearchDirectory(depDir);
+                resolver.AddSearchDirectory(Path.GetDirectoryName(exe));
+                string rt = System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory();
+                resolver.AddSearchDirectory(rt);
+                resolver.AddSearchDirectory(Path.Combine(rt, "WPF"));
+                var rp = new Mono.Cecil.ReaderParameters();
+                rp.AssemblyResolver = resolver;
+                rp.ReadingMode = Mono.Cecil.ReadingMode.Immediate;
+                var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(exe, rp);
+                var mod = asm.MainModule;
+                bool patched = PatchDualVerify(mod, officialPub, minePub);
+                Verify(mod);
+                asm.Write(tmp);
+                asm.Dispose();
+                VerifyFileStructure(tmp);
+                File.Copy(tmp, exe, true);
+                return patched
+                    ? "已安装双公钥：官方土豆码与本机签发的土豆码都会被接受（原程序备份在 backup\\）"
+                    : "双公钥已经存在，无需重复操作";
+            }
+            finally
+            {
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                try { if (depDir != null && Directory.Exists(depDir)) Directory.Delete(depDir, true); } catch { }
+            }
+        }
+
+        private static bool PatchDualVerify(Mono.Cecil.ModuleDefinition mod, string officialPub, string minePub)
+        {
+            if (mod.GetType("PCL.DualVerify") != null) return false;
+            var t = GetType(mod, "PCL.ModSecret");
+            Mono.Cecil.MethodDefinition md = null;
+            foreach (var x in t.Methods) { if (x.Name == "CheckPotatoCode") { md = x; break; } }
+            if (md == null) throw new Exception("未找到 CheckPotatoCode 方法（PCL 版本可能已变化）");
+
+            var ins = md.Body.Instructions;
+            Mono.Cecil.Cil.Instruction ldstr = null, call = null;
+            for (int i = 1; i < ins.Count; i++)
+            {
+                if (ins[i].OpCode != Mono.Cecil.Cil.OpCodes.Call || ins[i].Operand == null) continue;
+                if (ins[i].Operand.ToString().IndexOf("EcdsaVerify", StringComparison.Ordinal) < 0) continue;
+                if (ins[i - 1].OpCode != Mono.Cecil.Cil.OpCodes.Ldstr) continue;
+                if ((ins[i - 1].Operand as string) == officialPub) { ldstr = ins[i - 1]; call = ins[i]; break; }
+            }
+            if (call == null) throw new Exception("没找到内置公钥的验签调用（PCL 版本可能已变化）");
+            var verifyRef = (Mono.Cecil.MethodReference)call.Operand;
+
+            // 新增 PCL.DualVerify.Check(string msg, string sig)：先官方，失败再本机
+            var nt = new Mono.Cecil.TypeDefinition("PCL", "DualVerify",
+                Mono.Cecil.TypeAttributes.Public | Mono.Cecil.TypeAttributes.Abstract | Mono.Cecil.TypeAttributes.Sealed,
+                mod.TypeSystem.Object);
+            mod.Types.Add(nt);
+            var nm = new Mono.Cecil.MethodDefinition("Check",
+                Mono.Cecil.MethodAttributes.Public | Mono.Cecil.MethodAttributes.Static | Mono.Cecil.MethodAttributes.HideBySig,
+                mod.TypeSystem.Void);
+            nm.Parameters.Add(new Mono.Cecil.ParameterDefinition("msg", Mono.Cecil.ParameterAttributes.None, mod.TypeSystem.String));
+            nm.Parameters.Add(new Mono.Cecil.ParameterDefinition("sig", Mono.Cecil.ParameterAttributes.None, mod.TypeSystem.String));
+            nt.Methods.Add(nm);
+
+            var nil = nm.Body.GetILProcessor();
+            var ret = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ret);
+            var a0 = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldarg_0);
+            var a1 = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldarg_1);
+            var ldOff = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldstr, officialPub);
+            var callOff = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Call, verifyRef);
+            var leave1 = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Leave, ret);
+            var popx = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Pop);
+            var b0 = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldarg_0);
+            var b1 = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldarg_1);
+            var ldMine = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldstr, minePub);
+            var callMine = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Call, verifyRef);
+            var leave2 = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Leave, ret);
+            nil.Append(a0); nil.Append(a1); nil.Append(ldOff); nil.Append(callOff); nil.Append(leave1);
+            nil.Append(popx); nil.Append(b0); nil.Append(b1); nil.Append(ldMine); nil.Append(callMine); nil.Append(leave2);
+            nil.Append(ret);
+
+            var eh = new Mono.Cecil.Cil.ExceptionHandler(Mono.Cecil.Cil.ExceptionHandlerType.Catch);
+            eh.TryStart = a0;
+            eh.TryEnd = popx;
+            eh.HandlerStart = popx;
+            eh.HandlerEnd = ret;
+            eh.CatchType = mod.ImportReference(typeof(System.Security.SecurityException));
+            nm.Body.ExceptionHandlers.Add(eh);
+            nm.Body.InitLocals = false;
+
+            // 调用点：删掉 ldstr 官方公钥，把 call 换成本地方法
+            var mil = md.Body.GetILProcessor();
+            mil.Replace(call, Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Call, nm));
+            mil.Remove(ldstr);
+            return true;
+        }
+
         public static string ApplyThemeButton(string exe, Action<string> log)
         {
             if (exe == null || !File.Exists(exe)) throw new Exception("未找到 PCL 主程序");
@@ -1209,7 +1380,7 @@ namespace PclTools
             return RestoreSingle(exe, log, delegate(ModuleDefinition cur, ModuleDefinition bak)
             {
                 RestoreMethodFromBackup(cur, bak, "PCL.PageSetupUI", ".ctor", 0);
-            }, "星空蓝按钮已移除（撤销补丁 P12）。重启 PCL 后，设置 → 个性化 的主题列表恢复为 15 个按钮。");
+            }, "星空蓝按钮已移除。重启 PCL 后，设置 → 个性化 的主题列表恢复为 15 个按钮。");
         }
 
         private static string RestoreSingle(string exe, Action<string> log,
@@ -1962,6 +2133,12 @@ namespace PclTools
             if (bad > 0) throw new Exception("写盘前校验失败：" + bad + " 处悬空引用");
         }
 
+        private static void VerifyFileStructure(string path)
+        {
+            var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(path);
+            try { Verify(asm.MainModule); } finally { asm.Dispose(); }
+        }
+
         private static void VerifyFile(string path)
         {
             var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(path);
@@ -2017,32 +2194,6 @@ namespace PclTools
                 p7 = mi != null && mi.HasBody && mi.Body.Instructions.Count == 1;
             }
             list.Add(new PatchInfo("禁用自更新", "", p7));
-            var psu = m.GetType("PCL.PageSetupUI");
-            bool theme42 = false;
-            if (psu != null)
-            {
-                var ctor = psu.Methods.FirstOrDefault(x => x.Name == ".ctor" && x.Parameters.Count == 0);
-                if (ctor != null && ctor.HasBody)
-                {
-                    bool hasTitle = false, hasTip = false, hasMove14 = false;
-                    var tins = ctor.Body.Instructions;
-                    foreach (var ins in tins)
-                    {
-                        if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "星空蓝") hasTitle = true;
-                        if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "生命、宇宙以及一切的终极答案...") hasTip = true;
-                    }
-                    for (int i = 0; i + 3 < tins.Count; i++)
-                    {
-                        if (tins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldarg_0 &&
-                            tins[i + 1].OpCode == Mono.Cecil.Cil.OpCodes.Callvirt && tins[i + 1].Operand != null && tins[i + 1].Operand.ToString().Contains("get_RadioLauncherTheme14") &&
-                            tins[i + 2].OpCode == Mono.Cecil.Cil.OpCodes.Ldc_I4_1 &&
-                            tins[i + 3].OpCode == Mono.Cecil.Cil.OpCodes.Call && tins[i + 3].Operand != null && tins[i + 3].Operand.ToString().Contains("Grid::SetColumn"))
-                        { hasMove14 = true; break; }
-                    }
-                    theme42 = hasTitle && hasTip && hasMove14;
-                }
-            }
-            list.Add(new PatchInfo("星空蓝主题按钮", "", theme42));
             return list;
         }
 
@@ -2236,168 +2387,6 @@ namespace PclTools
     // ======================================================================
     //  PclBridge：PCL 正在运行时，用 UI 自动化让它立刻应用设置
     // ======================================================================
-    internal static class PclBridge
-    {
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool SetForegroundWindow(IntPtr h);
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool SetCursorPos(int x, int y);
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
-
-        public static IntPtr Handle()
-        {
-            foreach (Process p in Process.GetProcesses())
-            {
-                try
-                {
-                    if (!string.Equals(p.ProcessName, "Plain Craft Launcher 2", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (p.MainWindowHandle != IntPtr.Zero) return p.MainWindowHandle;
-                }
-                catch { }
-            }
-            return IntPtr.Zero;
-        }
-
-        public static bool Running { get { return Handle() != IntPtr.Zero; } }
-
-        private static System.Windows.Automation.AutomationElement Root()
-        {
-            IntPtr h = Handle();
-            return h == IntPtr.Zero ? null : System.Windows.Automation.AutomationElement.FromHandle(h);
-        }
-
-        private static System.Windows.Automation.AutomationElement Find(System.Windows.Automation.AutomationElement root, System.Windows.Automation.AutomationProperty prop, object value)
-        {
-            if (root == null) return null;
-            try
-            {
-                var c = new System.Windows.Automation.PropertyCondition(prop, value);
-                return root.FindFirst(System.Windows.Automation.TreeScope.Descendants, c);
-            }
-            catch { return null; }
-        }
-
-        private static System.Windows.Automation.AutomationElement ById(System.Windows.Automation.AutomationElement root, string id)
-        {
-            return Find(root, System.Windows.Automation.AutomationElement.AutomationIdProperty, id);
-        }
-
-        private static System.Windows.Automation.AutomationElement ByName(System.Windows.Automation.AutomationElement root, string name)
-        {
-            return Find(root, System.Windows.Automation.AutomationElement.NameProperty, name);
-        }
-
-        /// <summary>能 Invoke/Select/Toggle 就直接用模式，否则退回鼠标点一下。</summary>
-        private static bool Click(System.Windows.Automation.AutomationElement el)
-        {
-            if (el == null) return false;
-            object pat;
-            if (el.TryGetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern, out pat))
-            {
-                try { ((System.Windows.Automation.InvokePattern)pat).Invoke(); return true; } catch { }
-            }
-            if (el.TryGetCurrentPattern(System.Windows.Automation.SelectionItemPattern.Pattern, out pat))
-            {
-                try { ((System.Windows.Automation.SelectionItemPattern)pat).Select(); return true; } catch { }
-            }
-            if (el.TryGetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern, out pat))
-            {
-                try { ((System.Windows.Automation.TogglePattern)pat).Toggle(); return true; } catch { }
-            }
-            System.Windows.Rect r;
-            try { r = el.Current.BoundingRectangle; } catch { return false; }
-            if (r.IsEmpty || r.Width < 2 || r.Height < 2) return false;
-            try
-            {
-                IntPtr h = Handle();
-                if (h != IntPtr.Zero) SetForegroundWindow(h);
-                System.Threading.Thread.Sleep(140);
-                SetCursorPos((int)(r.Left + r.Width / 2), (int)(r.Top + r.Height / 2));
-                System.Threading.Thread.Sleep(70);
-                mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-                mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-                return true;
-            }
-            catch { return false; }
-        }
-
-        /// <summary>点顶部「设置」，再点左侧「个性化」。</summary>
-        private static bool GoPersonalize()
-        {
-            var root = Root();
-            if (root == null) return false;
-            var setup = ByName(root, "设置");
-            if (setup != null) { Click(setup); System.Threading.Thread.Sleep(520); }
-            root = Root();
-            var per = ByName(root, "个性化");
-            if (per == null) return false;
-            Click(per);
-            System.Threading.Thread.Sleep(520);
-            return true;
-        }
-
-        private static readonly string[] ThemeNames =
-        {
-            "龙猫蓝", "甜柠青", "小草绿", "菠萝黄", "橡木棕", "玄素黑", "铁杆粉", "神秘紫",
-            "秋仪金", "活跃橙", "跳票红", "极客蓝", "滑稽彩", "欧皇彩", "自定义"
-        };
-
-        private static string ThemeName(int id)
-        {
-            return (id >= 0 && id < ThemeNames.Length) ? ThemeNames[id] : null;
-        }
-
-        /// <summary>让 PCL 立刻切到指定主题（需 PCL 正在运行）。</summary>
-        public static bool SelectTheme(int id)
-        {
-            if (!Running) return false;
-            if (!GoPersonalize()) return false;
-            var root = Root();
-            var el = ById(root, "RadioLauncherTheme" + id);
-            if (el == null) el = ByName(root, ThemeName(id));
-            if (el == null) return false;
-            return Click(el);
-        }
-
-        /// <summary>让 PCL 立刻套用自定义主题的色相 / 饱和度 / 亮度 / 色相偏移。</summary>
-        public static bool SetCustomColor(int hue, int sat, int light, int delta)
-        {
-            if (!Running) return false;
-            if (!GoPersonalize()) return false;
-            var root = Root();
-            bool any = false;
-            any |= SetSlider(ById(root, "SliderLauncherHue"), hue);
-            any |= SetSlider(ById(root, "SliderLauncherSat"), sat);
-            any |= SetSlider(ById(root, "SliderLauncherLight"), light);
-            any |= SetSlider(ById(root, "SliderLauncherDelta"), delta);
-            return any;
-        }
-
-        private static bool SetSlider(System.Windows.Automation.AutomationElement el, int value)
-        {
-            if (el == null) return false;
-            object pat;
-            if (!el.TryGetCurrentPattern(System.Windows.Automation.RangeValuePattern.Pattern, out pat)) return false;
-            try { ((System.Windows.Automation.RangeValuePattern)pat).SetValue(value); return true; }
-            catch { return false; }
-        }
-
-        /// <summary>让 PCL 立刻从背景图文件夹里随机换一张。</summary>
-        public static bool RefreshBackground()
-        {
-            if (!Running) return false;
-            if (!GoPersonalize()) return false;
-            var root = Root();
-            var el = ById(root, "BtnBackgroundRefresh");
-            if (el == null) el = ByName(root, "刷新背景图片");
-            if (el == null) el = ById(root, "BtnBackground");
-            if (el == null) el = ByName(root, "刷新背景");
-            if (el == null) return false;
-            return Click(el);
-        }
-    }
-
     internal static class Cli
     {
         public static string Execute(string[] args)
@@ -2655,6 +2644,11 @@ namespace PclTools
         [STAThread]
         private static void Main(string[] args)
         {
+            // 先让 Patcher 的静态构造函数跑一遍：它会给 AppDomain 挂上内嵌 Mono.Cecil 的解析器。
+            // 少了这一步，CLI 或界面上第一次碰 Cecil 时会直接 FileNotFound（JIT 阶段就抛，try/catch 拦不住）。
+            try { System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(Patcher).TypeHandle); }
+            catch { }
+
             if (args.Length > 0 && args[0].StartsWith("--"))
             {
                 string res;

@@ -1,12 +1,12 @@
 {
-  "version": "2.3.1.0",
+  "version": "2.3.2.0",
   "date": "2026-11-05",
-  "download": "download/PCL Tools.exe",
-  "size": 567808,
-  "sha256": "A2CDAB5E3A0F1C35F4AB2A9B16296FC20CF666E0F7E6111930FCBC1E4A279A4D",
+  "download": "download/PCL%20Tools.exe",
+  "size": 566272,
+  "sha256": "96E939D539C1133BE08D3397B47B8CD2066D83AAF782E5A661FF9D3BA2A79982",
   "notes": [
-    "去掉在 Tools 里换主题时去点 PCL 界面的做法，改为写配置、重启后生效。",
-    "PCL 那边换主题时这里仍实时跟随，含自定义配色与标题栏渐变。",
-    "修复切换主题后按钮底色不跟随的问题。"
+    "土豆码升级为双公钥：官方码与本机码同时可用。",
+    "删除「让 PCL 立刻换一张」按钮。",
+    "主题实时同步、外观设置、主题锁定沿用 2.3.1.0。"
   ]
 }
