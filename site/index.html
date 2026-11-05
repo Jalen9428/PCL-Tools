@@ -54,25 +54,25 @@
       <div class="hero__cta rise" style="--d:250ms">
         <a class="btn btn--lg" href="download/PCL%20Tools.exe" download>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.6v10.2M7.6 9.8 12 14.2l4.4-4.4M4.5 17.4v2.2h15v-2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          下载 2.2.0.0
+          下载 2.3.0.0
         </a>
         <a class="btn btn--ghost btn--lg" href="#changelog">看看更新了什么</a>
       </div>
-      <p class="hero__meta rise" style="--d:330ms">Windows 10 / 11 · 539 KB · 免安装 · 需要 .NET Framework 4.8</p>
+      <p class="hero__meta rise" style="--d:330ms">Windows 10 / 11 · 555 KB · 免安装 · 需要 .NET Framework 4.8</p>
     </div>
   </section>
 
   <section class="stats">
-    <div class="stats__item reveal"><b data-count="12">12</b><span>处 IL 补丁，恢复下载链路</span></div>
+    <div class="stats__item reveal"><b data-count="11">11</b><span>处 IL 补丁，恢复下载链路</span></div>
     <div class="stats__item reveal" style="--d:60ms"><b data-count="16">16</b><span>个主题可一键切换</span></div>
-    <div class="stats__item reveal" style="--d:120ms"><b data-count="4">4</b><span>个页面，全部本地计算</span></div>
+    <div class="stats__item reveal" style="--d:120ms"><b data-count="5">5</b><span>个页面，全部本地计算</span></div>
     <div class="stats__item reveal" style="--d:180ms"><b>0</b><span>个文件写进系统目录</span></div>
   </section>
 
   <section class="section" id="features">
     <div class="section__head reveal">
       <p class="eyebrow">功能</p>
-      <h2>四件小事，做得干净</h2>
+      <h2>五件小事，做得干净</h2>
       <p class="section__sub">每一个功能都直接改 PCL 自己的配置或 exe，不额外起服务，也不改你的存档。</p>
     </div>
 
@@ -82,7 +82,7 @@
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v9m0 0 3.4-3.4M12 13 8.6 9.6M5 15.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <h3>下载功能解锁</h3>
-        <p>PCL 2.99 把下载页、安装页、整合包安装这几条链路关掉了。工具用 Mono.Cecil 打 12 处补丁把它们接回来，改之前自动备份 exe。</p>
+        <p>PCL 2.99 把下载页、安装页、整合包安装这几条链路关掉了。工具用 Mono.Cecil 打 11 处补丁把它们接回来，改之前自动备份 exe。</p>
         <p class="card__foot">改前备份 · 一键还原 · 顺带关掉自动更新</p>
       </article>
 
@@ -91,7 +91,7 @@
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3.8a12 12 0 0 1 0 16.4M3.8 12h16.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
         </div>
         <h3>主题列表</h3>
-        <p>15 个内置主题加一个隐藏的星空蓝（42），点一下就写进 UiLauncherTheme，也能反过来把某个主题锁回隐藏状态。秋仪金和自定义按 PCL 自己的规则判定，不会混进解锁列表。</p>
+        <p>15 个内置主题加一个隐藏的星空蓝（42），点一下就让 PCL 当场换色，PCL 那边换主题这边也跟着变。自定义配色的色相、饱和度、亮度、渐变都能调，窗口配色跟着一起走。秋仪金和自定义仍按 PCL 自己的规则判定。</p>
         <p class="card__foot">还能把星空蓝塞进设置页，变成第 16 个按钮</p>
       </article>
 
@@ -112,6 +112,15 @@
         <p>和 PCL 的 PageOtherTest.Jrrp() 逐行对齐。给个分值，它往后翻日期找哪天能抽到；给个日期，它算那天多少分。</p>
         <p class="card__foot">实测 2026-11-04 算 46 分，PCL 自己也说 46</p>
       </article>
+
+      <article class="card reveal" style="--d:280ms">
+        <div class="card__icon card__icon--rose">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.4" y="5" width="17.2" height="14" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.7"/><circle cx="8.6" cy="9.6" r="1.7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m5.2 16.4 3.7-3.6 2.6 2.4 3-2.9 4.1 4.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h3>外观设置</h3>
+        <p>管 PCL 的背景图库：图片丢进 PCL\Pictures，这边列表一眼看到，点一下就替 PCL 随机换一张——PCL 开着也能立刻换，不用重启。</p>
+        <p class="card__foot">png / jpg / bmp / gif / webp 都收</p>
+      </article>
     </div>
   </section>
 
@@ -124,7 +133,7 @@
     <div class="shots">
       <figure class="shot reveal">
         <img src="assets/shot-main.png" alt="PCL Tools 下载解锁页" loading="lazy" width="898" height="558">
-        <figcaption>下载解锁：左边是 PCL 状态，右边是 12 项补丁的实时结果</figcaption>
+        <figcaption>下载解锁：左边是 PCL 状态，右边是 11 项补丁的实时结果</figcaption>
       </figure>
       <figure class="shot reveal" style="--d:80ms">
         <img src="assets/shot-theme.png" alt="PCL Tools 主题列表页" loading="lazy" width="898" height="566">
@@ -144,7 +153,16 @@
     </div>
     <ol class="log">
       <li class="log__item reveal">
-        <div class="log__meta"><span class="tag tag--new">最新</span><time>2026-11-04</time><b>2.2.0.0</b></div>
+        <div class="log__meta"><span class="tag tag--new">最新</span><time>2026-11-05</time><b>2.3.0.0</b></div>
+        <ul>
+          <li>PCL 运行中也能换主题：点一下，PCL 当场变色，不用重启。</li>
+          <li>PCL 里换主题、改自定义配色，这边实时跟着变，标题栏渐变也跟着走。</li>
+          <li>新增「外观设置」页：管理 PCL 的背景图，还能让运行中的 PCL 立刻换一张。</li>
+          <li>星空蓝按钮的注入从「一键解锁」里移出，改成主题页里单独的两个按钮；提示语换成「生命、宇宙以及一切的终极答案...」。</li>
+        </ul>
+      </li>
+      <li class="log__item reveal">
+        <div class="log__meta"><time>2026-11-04</time><b>2.2.0.0</b></div>
         <ul>
           <li>主题列表新增锁定：选中的主题可以单独锁定或解锁，也能一键锁定全部普通隐藏主题。</li>
           <li>源码开源到 <a href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">GitHub</a>，Release 里附了编译好的 exe。</li>
@@ -188,7 +206,7 @@
       <div class="download__right">
         <a class="btn btn--lg btn--full" href="download/PCL%20Tools.exe" download>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.6v10.2M7.6 9.8 12 14.2l4.4-4.4M4.5 17.4v2.2h15v-2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          下载 2.2.0.0 · 539 KB
+          下载 2.3.0.0 · 555 KB
         </a>
         <p class="download__file">PCL Tools.exe</p>
       </div>
@@ -197,7 +215,7 @@
     <div class="fineprint reveal">
       <div>
         <h4>文件校验</h4>
-        <code class="hash" id="hash">9DCE13E393F2F899F4744BA9B2FE3D247968C662298572DCD1577F01753B957C</code>
+        <code class="hash" id="hash">3934AE5E1E066EC41FF61EC59FC197EC37459864501E70423D18B538C5C5850F</code>
         <button class="copy" id="copyHash" type="button">复制</button>
       </div>
       <div>

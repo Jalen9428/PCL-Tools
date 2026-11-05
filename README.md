@@ -1,22 +1,23 @@
 # PCL Tools
 
-面向 **PCL2（Plain Craft Launcher 2）** 的本地工具箱，前身是「土豆码计算器」。现在提供四块能力：
+面向 **PCL2（Plain Craft Launcher 2）** 的本地工具箱，前身是「土豆码计算器」。现在提供五块能力：
 
 | 功能 | 说明 |
 | --- | --- |
 | **下载功能解锁** | 恢复 PCL 2.99 于 2026-10-20 关闭的原版安装、整合包安装、资源安装、修改页等全部下载/安装入口 |
-| **主题列表** | 列出 PCL 全部主题（含隐藏主题与 **星空蓝 42**），一键应用；支持单个/批量**锁定**与解锁（仅 5–13 的普通隐藏主题） |
+| **主题列表** | 列出 PCL 全部主题（含隐藏主题与 **星空蓝 42**），一键应用并让运行中的 PCL **当场换色**；支持单个/批量**锁定**与解锁（仅 5–13 的普通隐藏主题）、自定义配色（色相/饱和/亮度/渐变） |
+| **外观设置** | 管理 PCL 的背景图库（`PCL\Pictures`）：添加/删除/打开文件夹，还能让运行中的 PCL 立刻换一张 |
 | **土豆码** | 识别码探测、土豆码生成/校验、活跃橙解锁、本机公钥安装（原功能保留） |
 | **今日人品** | 复算 PCL 的「今日人品」：给一个分数找出下一次出现的日期，或给一个日期算出当天分数 |
 
-- 版本：**2.2.0.0**（2026-11-04）
+- 版本：**2.3.0.0**（2026-11-05）
 - 程序：`PCL Tools.exe`（免安装，双击运行；.NET Framework 4.x + **WPF**，单文件，内嵌 Mono.Cecil）
 - 图标：`PCL Tools.ico` —— 在 PCL 六边形轮廓上加橙色 TOOLS 胶囊，已用 `/win32icon` 嵌入 exe
 - 官网：<https://pt.laijalen.cn/>（站点源码见 `site\`，纯静态）
 - 检查更新：底部状态栏「检查更新」/`--update`，读取官网 `version.json`，有新版直接给下载入口
-- 源码：`src\PclWpf.cs`（核心/补丁/命令行）+ `src\MainWindowWpf.cs`（WPF 界面）+ `src\JrrpCalc.cs`（今日人品算法），可用 `csc` 重新编译，见第九节
+- 源码：`src\PclWpf.cs`（核心/补丁/命令行/UIA 桥）+ `src\MainWindowWpf.cs`（WPF 界面）+ `src\JrrpCalc.cs`（今日人品算法），可用 `csc` 重新编译，见第九节
 - 适配：**PCL 2.99.0.1（快照版 build 416）**，同时兼容 2.99.0.0 正式版
-- 界面：**WPF 无边框圆角窗口（8px）+ 仿 PCL 标题栏**（主题色渐变、Logo、导航胶囊、最小化/关闭、按住顶栏拖动），页面切换带滑入 + 淡入动画；按钮为 WPF 原生圆角模板，配色按 PCL 当前主题（读取 `Setup.ini` 的 `UiLauncherTheme`，用 PCL 同一套 HSL 参数计算）
+- 界面：**WPF 无边框圆角窗口（8px）+ 仿 PCL 标题栏**（主题色渐变、Logo、导航胶囊、最小化/关闭、按住顶栏拖动），页面切换带滑入 + 淡入动画；按钮为 WPF 原生圆角模板，配色按 PCL 当前主题（读取 `Setup.ini` 的 `UiLauncherTheme`，用 PCL 同一套 HSL 参数计算），**主题或自定义配色变化时窗口颜色实时跟随**
 
 ![PCL Tools 主界面](docs/shot-main.png)
 
@@ -61,7 +62,7 @@ Public Const RestrictMcDownload As Boolean = True
 
 所以官方 exe 里既没有可以「1 改 0」的开关字段，也没有被注释掉的功能——入口接线被裁掉了。但下游实现几乎全部幸存（7 个 `InstallPack*` 方法、`DlClientListLoader`、闭包类型等），补丁要做的只是把这些线按 2.14 的语义重新接回去。
 
-### 2.2 补丁清单（共 11 处）
+### 2.2 补丁清单（共 11 处，不含星空蓝按钮）
 
 | # | 位置 | 作用 |
 | --- | --- | --- |
@@ -76,9 +77,8 @@ Public Const RestrictMcDownload As Boolean = True
 | 9 | `PageLaunchLeft.RefreshButtonsUI` | 无实例时启动按钮显示「下载游戏」 |
 | 10 | `PageResource.set_PageType` | 社区资源页恢复「安装整合包」按钮（按资源类型条件显示） |
 | 11 | `ModSecret.UpdateStart` | 方法体替换为单条 `ret`，禁用自更新，防止补丁版被官方版静默覆盖 |
-| 12 | `PageSetupUI..ctor` | **在 PCL 设置 → 个性化 → 主题列表中加入第 16 个按钮「星空蓝」**（完整 `MyRadioBox` 控件 + `SettingService` 绑定，见第三节） |
 
-补丁通过 **Mono.Cecil** 读写 exe 的 IL：只改指令/元数据，不改变内嵌资源、图标与清单；写盘前做全模块悬空分支/异常处理边界扫描，写盘后重新加载并断言 12 处标记，全部通过才替换原文件。
+补丁通过 **Mono.Cecil** 读写 exe 的 IL：只改指令/元数据，不改变内嵌资源、图标与清单；写盘前做全模块悬空分支/异常处理边界扫描，写盘后重新加载并断言 11 处标记，全部通过才替换原文件。
 
 ### 2.3 使用流程
 
@@ -86,7 +86,7 @@ Public Const RestrictMcDownload As Boolean = True
 退出 PCL → PCL Tools →「下载功能解锁」→ 一键解锁全部下载功能
   ├─ 自动备份原版 exe（backup\Plain Craft Launcher 2.exe.bak，已存在则不覆盖）
   ├─ 提取 PCL 内嵌依赖（PCL.Resources.resources 中 18 个程序集，供 P1 导入引用）
-  ├─ 应用 12 处 IL 补丁 + 写盘前后双重校验
+  ├─ 应用 11 处 IL 补丁 + 写盘前后双重校验
   └─ 覆盖写入 PCL 主程序
 ```
 
@@ -113,9 +113,8 @@ PCL Tools.exe --unpatch-download
 | 操作 | GUI 按钮 | 命令行 |
 | --- | --- | --- |
 | 只恢复 PCL 自动更新（撤销 P7） | 「恢复自动更新」 | `--restore-update` |
-| 只移除星空蓝按钮（撤销 P12） | 「移除星空蓝按钮」 | `--hide-theme42` |
 
-两者都从 `backup\Plain Craft Launcher 2.exe.bak` 中把对应的原版方法（`ModSecret.UpdateStart` / `PageSetupUI..ctor`）复制回来，不影响其他补丁。之后再点「一键解锁」会重新应用全部补丁（工具会先还原原版再重打，避免补丁叠加）。
+它从 `backup\Plain Craft Launcher 2.exe.bak` 中把原版 `ModSecret.UpdateStart` 复制回来，不影响其他补丁。之后再点「一键解锁」会重新应用全部补丁（工具会先还原原版再重打，避免补丁叠加）。
 
 ### 2.5 注意事项
 
@@ -143,8 +142,8 @@ PCL Tools.exe --unpatch-download
 
 - PCL 内部**确实内置了主题 42**：`ModSecret.ThemeRefresh` 中 `Case 42` 定义为 HSL(225, 60%, 浅色调 −15)，标题栏使用 `Images\Themes\42.png`，即深蓝「星空蓝」；
 - 它在 `ThemeCheckOne` 中与 `{0,1,2,3,4}` 一起**恒为已解锁**，但 PCL 设置界面的主题单选列表是编译进 BAML 的固定 15 个按钮（0–14），**原版没有 42 的按钮**；
-- **本工具通过补丁 12 把第 16 个按钮真正加进 PCL 设置页**：在 `PageSetupUI..ctor` 中按 XAML 同等语义构造一个 `MyRadioBox`（`Text="星空蓝"`、ToolTip=`一闪一闪亮晶晶，满天都是小星星~`、`SettingService.Key="UiLauncherTheme"`、`SettingService.Value="42"`、`Grid.Row=3 / Column=1`），并给主题 Grid 追加一行。它与 PCL 原生主题按钮完全同构——会参与单选互斥、`SettingService` 刷新与保存，点击后立即写入 `UiLauncherTheme=42`；
-- 效果：**修改 exe 后，PCL 设置 → 个性化 → 主题列表永久显示「星空蓝」，位置是第三行最后一个（原「自定义」按钮所在列）；原「自定义」按钮移到第四行第一个**。鼠标悬停显示「一闪一闪亮晶晶，满天都是小星星~」，点击即切换，重启后仍可看到（实测截图见 `docs\PCL-星空蓝按钮.png`）；
+- **本工具通过可选补丁把第 16 个按钮真正加进 PCL 设置页**：在 `PageSetupUI..ctor` 中按 XAML 同等语义构造一个 `MyRadioBox`（`Text="星空蓝"`、ToolTip=`生命、宇宙以及一切的终极答案...`、`SettingService.Key="UiLauncherTheme"`、`SettingService.Value="42"`、`Grid.Row=3 / Column=1`），并给主题 Grid 追加一行。它与 PCL 原生主题按钮完全同构——会参与单选互斥、`SettingService` 刷新与保存，点击后立即写入 `UiLauncherTheme=42`；
+- 效果：**修改 exe 后，PCL 设置 → 个性化 → 主题列表永久显示「星空蓝」，位置是第三行最后一个（原「自定义」按钮所在列）；原「自定义」按钮移到第四行第一个**。鼠标悬停显示「生命、宇宙以及一切的终极答案...」，点击即切换，重启后仍可看到（实测截图见 `docs\PCL-星空蓝按钮.png`）；
 - 实现方式：PCL 的 BAML 资源由 WPF 的 `PresentationBuildTasks` 编译，但当前环境重新编译 `PageSetupUI.xaml` 时，BAML 编译器无法解析 PCL 自包含程序集（依赖以字节数组内嵌、运行时才加载），故改用 IL 注入同构控件——效果与在 BAML 中静态声明一致，且不触碰 UI 资源的类型/连接 ID 表，风险更低。
 
 ### 3.3 隐藏主题解锁方式
@@ -193,9 +192,39 @@ PCL Tools.exe --unpatch-download
 
 > 如果 PCL 当前主题正好被锁掉，工具会提示「下次启动会回落到龙猫蓝（0）」——PCL 启动时的 ThemeCheckAll 就是这么处理的。
 
+### 3.6 实时同步：PCL 运行中也能改主题
+
+PCL 正常情况只在启动时读一次 `PCL\Setup.ini`，所以改完主题要重启。2.3.0.0 起工具加了一座「桥」：
+
+- **工具 → PCL**：点「应用选中主题」后，工具先写 `UiLauncherTheme`，再用 UI 自动化找到正在运行的 PCL，进入「设置 → 个性化」，点掉对应的主题单选框——PCL 当场换色，不用重启。实测：工具选「小草绿」，PCL 标题栏立刻变绿并勾上单选钮。
+- **PCL → 工具**：工具用 `FileSystemWatcher` 盯着 `PCL\Setup.ini`，PCL 内部换主题会立刻写回这个文件，工具读到后重算 HSL 并刷新自己的标题栏、按钮、导航颜色。实测：在 PCL 里点「菠萝黄」，工具日志打印「检测到 PCL 主题变化，已同步为 3」并变成黄色；点「自定义」，工具同步为 14 并跟随青色。
+- **自定义配色（14）**：工具的 `PclTheme` 现在完整实现了 PCL 的 `ThemeRefresh` 公式——`Hue/Sat/LightAdjust` 取 `UiLauncherHue/UiLauncherSat/UiLauncherLight-20`，渐变三分量取 `UiLauncherDelta-90`，标题栏渐变按主题 14 的规则算。主题页下方有四条滑块（色调 0–360、饱和度 0–100、亮度 0–40、色调渐变 0–180），拖动即时预览；点「写入自定义颜色」把值写进 `Setup.ini`，并尝试同步到运行中的 PCL。若 PCL 正开着且没能自动拖动它的滑块，重启后同样生效。
+- 工具里写字会短暂触发 watcher，所以同步逻辑带 120ms 去抖 + 900ms 自写屏蔽，避免自己改自己引发回环。
+
+### 3.7 星空蓝按钮的注入与移除
+
+「把星空蓝加入 PCL 设置列表（第 16 个按钮）」是**可选**的 IL 补丁，从 2.3.0.0 起它不再属于「一键解锁」：
+
+- 位置挪到「主题列表」页，点一下才注入；旁边就是「从 PCL 设置列表删除星空蓝按钮」，可一键撤回；
+- 「一键解锁全部下载功能」只打 11 处补丁（状态显示 11/11），不会再顺带把星空蓝按钮塞进 PCL；
+- 42 的 ToolTip 用了原作者的梗：**生命、宇宙以及一切的终极答案...**（《银河系漫游指南》里 42 的梗，作者不是随手选的数字）。
+
+### 3.8 外观设置：换 PCL 的背景图
+
+PCL 的背景图来自 `PCL\Pictures\`，每次启动或点「刷新背景图片」时随机取一张。「外观设置」页把这件事搬到工具里：
+
+- 列表显示 `PCL\Pictures` 下所有图片（排除 `.ini`/`.db`）与张数；
+- **添加图片…** 多选复制进该文件夹，重名自动加 ` (2)`；
+- **删除选中** / **打开文件夹**；
+- **让 PCL 立刻换一张**：PCL 在运行时直接点它的「刷新背景图片」，PCL 立刻换图并提示「背景图片已刷新：xxx.png」；没运行就提示下次启动生效。
+
+支持 png / jpg / bmp / gif / webp；分辨率不限，建议 1920×1080 以上。
+
 ---
 
+
 ## 四、土豆码（原功能）
+
 
 PCL 的土豆码是 **ECDSA P-256 数字签名**：`SHA256(识别码 + 版本号 + 特性串)`，PCL exe 内置**公钥**（`RUNTMS…c+S`）。
 
@@ -275,10 +304,10 @@ PCL Tools.exe --check <土豆码>         校验（官方签名 or 本机签名�
 PCL Tools.exe --unlock 9              免补丁解锁主题 9 并切换
 PCL Tools.exe --theme 42              应用主题（支持 42 星空蓝）
 PCL Tools.exe --themes                列出全部主题及可用状态
-PCL Tools.exe --patch-download        解锁下载功能 + 加入星空蓝按钮（12 处补丁）
+PCL Tools.exe --patch-download        解锁下载功能（11 处补丁，不再注入星空蓝按钮）
 PCL Tools.exe --patch-theme42         只把星空蓝按钮加入 PCL 设置列表
 PCL Tools.exe --restore-update        只恢复 PCL 自动更新（撤销 P7）
-PCL Tools.exe --hide-theme42          只移除星空蓝按钮（撤销 P12）
+PCL Tools.exe --hide-theme42          从 PCL 设置列表移除星空蓝按钮
 PCL Tools.exe --unpatch-download      还原原版 PCL
 PCL Tools.exe --patch-status          查看补丁状态
 PCL Tools.exe --install               安装本机公钥并把已存特性迁移进新码
@@ -294,12 +323,14 @@ PCL Tools.exe --selftest              全套自检
 
 ## 七、验证记录
 
-- **下载解锁**：对 2.99.0.1（build 416）实测，12 处补丁全部应用；启动 PCL 后日志出现 `切换主要页面：Download`，并加载 `DlClientListLoader`、OptiFine / Fabric / NeoForge 列表（见 `PCL\Log1.txt`）；下载页完整显示「原版游戏 / 社区资源」与「开始下载」。
-- **星空蓝按钮（第 16 个）**：补丁后打开「设置 → 个性化」，主题列表最后一行出现「星空蓝」单选按钮（UI 自动化枚举到 `星空蓝`，界面截图见 `docs/shot-theme.png`）；点击「龙猫蓝」→ `Setup.ini` 变为 `UiLauncherTheme:0`，点击「星空蓝」→ 变回 `UiLauncherTheme:42`，日志打印 `[ModSecret] 刷新主题：42`；鼠标悬停读取到的 ToolTip 为 `一闪一闪亮晶晶，满天都是小星星~`。
-- **单独撤销**：`--restore-update` 后补丁状态中「禁用自更新」变回 `[ ]`、PCL 启动正常；`--hide-theme42` 后「星空蓝主题按钮」变回 `[ ]`，重启 PCL 设置页恢复为 15 个主题按钮；再执行 `--patch-download` 会先还原原版再重打 12 处，状态回到 12/12。
+- **下载解锁**：对 2.99.0.1（build 416）实测，11 处补丁全部应用；启动 PCL 后日志出现 `切换主要页面：Download`，并加载 `DlClientListLoader`、OptiFine / Fabric / NeoForge 列表（见 `PCL\Log1.txt`）；下载页完整显示「原版游戏 / 社区资源」与「开始下载」。
+- **星空蓝按钮（第 16 个）**：补丁后打开「设置 → 个性化」，主题列表最后一行出现「星空蓝」单选按钮（UI 自动化枚举到 `星空蓝`，界面截图见 `docs/shot-theme.png`）；点击「龙猫蓝」→ `Setup.ini` 变为 `UiLauncherTheme:0`，点击「星空蓝」→ 变回 `UiLauncherTheme:42`，日志打印 `[ModSecret] 刷新主题：42`；鼠标悬停读取到的 ToolTip 为 `生命、宇宙以及一切的终极答案...`（42 的出处，见 3.2）。
+- **单独撤销**：`--restore-update` 后补丁状态中「禁用自更新」变回 `[ ]`、PCL 启动正常；`--hide-theme42` 后「星空蓝主题按钮」变回 `[ ]`，重启 PCL 设置页恢复为 15 个主题按钮；再执行 `--patch-download` 会先还原原版再重打 11 处，状态回到 11/11。
 - **还原**：`--unpatch-download` 后 exe SHA-256 回到 `2749AA5DE361FF35A857DD0CA6BA4B0C8AECAA68FEDEAC413F54CE3899DBA453`（6,019,072 字节）。
 - **土豆码**：用户提供的官方样例码可校验为「官方签名通过」（载荷 `Rank23,Update,Theme8`），说明格式解码、签名消息构造与 base64 转义均正确。
 - **今日人品**：2026-11-04 用本机识别码算出 46 分；PCL 2.99.0.1 自己弹窗显示「你今天的人品值是：46！勉强还行吧……？」，逐字一致（界面截图见 `docs/shot-jrrp.png`）。反向枚举：目标 100 分、起始 2026-11-04 → 下次 2026-12-13（39 天后），10 年内 124 次，与 31/1001≈3.1% 的概率吻合。
+- **实时切换**：工具里选中「小草绿」点应用 → 日志「检测到 PCL 正在运行，正在通知它立刻切换…」→「已让 PCL 立刻切到「小草绿」。」，PCL 标题栏当场变绿并勾上单选钮；随后在 PCL 里点「菠萝黄」，工具日志「检测到 PCL 主题变化，已同步为 3。」并整窗变黄；PCL 切到「自定义」，工具同步为 14 并跟随青色（含标题栏渐变）。
+- **外观设置**：把一张图放进 `PCL\Pictures` 后点「让 PCL 立刻换一张」，PCL 弹出「背景图片已刷新：bg-test.png」并换图；测完已删除测试图并把主题恢复为 42。
 - **写盘安全**：写回前全模块扫描分支/switch/异常处理边界，写回后重新加载断言标记；测试中曾捕获并修复「假加载器构造函数误匹配 `Action<LoaderTask>`」「switch 目标指向未入列对象」「`UIElementCollection.Add` 返回 int 未 pop 导致栈失衡」等问题，均已通过复检。
 
 当前状态：
@@ -308,7 +339,7 @@ PCL Tools.exe --selftest              全套自检
 识别码        （工具自动探测，见 --state）
 本机公钥      RUNTMSAAAAAB1wMNFXNOo+xdQmLluAX7r6OcslxShJHwEQ0EGRju51tqcbh8t8uSOVi2q1KXNX+mUU9id9V6DCFagfBYKjkG2
 PCL 主程序    （自动定位，2.99.0.1 / build 416）
-下载功能      已解锁（12 / 12 补丁，含星空蓝按钮）
+下载功能      已解锁（11 / 11 补丁）
 当前主题      UiLauncherTheme:42（星空蓝）
 原版备份      backup\Plain Craft Launcher 2.exe.bak
 ```
@@ -439,7 +470,7 @@ site\
 
 - 仓库：<https://github.com/Jalen9428/PCL-Tools>（MIT）
 - 最新版下载：<https://github.com/Jalen9428/PCL-Tools/releases/latest>（Release 里附编译好的 `PCL-Tools.exe`，与官网下载的是同一个文件）
-- 版本标签：`v2.2.0.0`、`v2.1.0.0`…；`git tag` 与 `AssemblyInfo.cs` 的版本号保持一致
+- 版本标签：`v2.3.0.0`、`v2.2.0.0`、`v2.1.0.0`…；`git tag` 与 `AssemblyInfo.cs` 的版本号保持一致
 - 仓库结构（不带本地备份与截图原件）：
 
 ```text

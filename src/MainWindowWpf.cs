@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
@@ -19,17 +20,44 @@ namespace PclTools
     // ======================================================================
     internal static class PclTheme
     {
+        public static int ThemeId = 0;
         public static int Hue = 210, Sat = 85, LightAdjust = 0;
+        public static int D0 = -10, D1 = 0, D2 = 10;   // 标题栏渐变三段的色相偏移
+        public static bool Zebra = false;              // 主题 12 滑稽彩：四段跳色
+        public static bool Mono = false;               // 主题 5 玄素黑：饱和度不随主题色变
+
+        /// <summary>所有"跟随主题色"的界面元素在刷新时回调这里重设颜色。</summary>
+        public static readonly List<Action> Hooks = new List<Action>();
+
+        public static void Track(Action a)
+        {
+            Hooks.Add(a);
+            try { a(); } catch { }
+        }
+
+        public static void NotifyRefresh()
+        {
+            foreach (Action a in Hooks.ToArray())
+            {
+                try { a(); } catch { }
+            }
+        }
 
         public static void Load(string pclExe)
         {
-            int id = 0;
-            try
-            {
-                string s = Core.ReadThemeInIni(pclExe);
-                if (!string.IsNullOrEmpty(s)) int.TryParse(s, out id);
-            }
-            catch { }
+            int[] v;
+            try { v = Core.ReadThemeSettings(pclExe); }
+            catch { v = new int[] { 0, 180, 80, 20, 90 }; }
+            Apply(v);
+        }
+
+        /// <summary>按 PCL 的 ModSecret.ThemeRefresh 规则把主题 id 换算成 HSL。</summary>
+        public static void Apply(int[] v)
+        {
+            int id = v[0];
+            ThemeId = id;
+            Zebra = false;
+            Mono = false;
             switch (id)
             {
                 case 10: Hue = 5; Sat = 70; LightAdjust = -5; break;
@@ -41,13 +69,21 @@ namespace PclTools
                 case 42: Hue = 225; Sat = 60; LightAdjust = -15; break;
                 case 1: Hue = 180; Sat = 50; LightAdjust = 0; break;
                 case 0: Hue = 210; Sat = 85; LightAdjust = 0; break;
-                case 5: Hue = 225; Sat = 10; LightAdjust = -20; break;
+                case 5: Hue = 225; Sat = 10; LightAdjust = -20; Mono = true; break;
                 case 11: Hue = 230; Sat = 60; LightAdjust = -5; break;
                 case 7: Hue = 285; Sat = 50; LightAdjust = 0; break;
                 case 13: Hue = 290; Sat = 50; LightAdjust = 0; break;
                 case 6: Hue = 345; Sat = 70; LightAdjust = 15; break;
+                case 12: Zebra = true; Hue = 210; Sat = 85; LightAdjust = 0; break;
+                case 14:
+                    Hue = v[1]; Sat = v[2]; LightAdjust = v[3] - 20;
+                    break;
                 default: Hue = 210; Sat = 85; LightAdjust = 0; break;
             }
+            D0 = -10; D1 = 0; D2 = 10;
+            if (id == 2) { D0 = 5; D1 = -5; D2 = 5; }
+            else if (id == 13) { D0 = -30; D1 = 10; D2 = 50; }
+            NotifyRefresh();
         }
 
         public static Color FromHsl(double h, double s, double l)
@@ -74,9 +110,36 @@ namespace PclTools
         public static Color Main { get { return FromHsl(Hue, Sat, 45 + LightAdjust); } }
         public static Color MainHover { get { return FromHsl(Hue, Sat, 50 + LightAdjust); } }
         public static Color MainPress { get { return FromHsl(Hue, Sat, 40 + LightAdjust); } }
-        public static Color Title1 { get { return FromHsl(Hue, Sat, 48 + LightAdjust); } }
-        public static Color Title2 { get { return FromHsl(Hue, Sat, 54 + LightAdjust); } }
         public static Color Light { get { return FromHsl(Hue, Sat, 96); } }
+
+        /// <summary>标题栏渐变，与 PCL 的 ThemeRefreshMain 对齐。</summary>
+        public static LinearGradientBrush TitleGradient()
+        {
+            var g = new LinearGradientBrush();
+            g.StartPoint = new Point(0, 0);
+            g.EndPoint = new Point(1, 0);
+            if (Zebra)
+            {
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue - 21, 53, 48), 0.0));
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue - 7, 47, 54), 0.5));
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue + 7, 47, 54), 0.5));
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue + 21, 53, 48), 1.0));
+            }
+            else if (Mono)
+            {
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue - 25, 15, 48), 0.0));
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue, 15, 54), 0.5));
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue + 25, 15, 48), 1.0));
+            }
+            else
+            {
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue + D0, Sat, 48 + LightAdjust), 0.0));
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue + D1, Sat, 54 + LightAdjust), 0.5));
+                g.GradientStops.Add(new GradientStop(FromHsl(Hue + D2, Sat, 48 + LightAdjust), 1.0));
+            }
+            g.Freeze();
+            return g;
+        }
 
         public static SolidColorBrush Brush(Color c)
         {
@@ -135,6 +198,17 @@ namespace PclTools
 
         private DataGrid lvThemes;
         private TextBlock labThemeNow;
+
+        // 自定义主题颜色
+        private Slider sldHue, sldSat, sldLight, sldDelta;
+        private TextBlock labHue, labSat, labLight, labDelta;
+        private bool suppressColorEvent;
+        private DateTime lastColorWrite = DateTime.MinValue;
+
+        // 外观设置页
+        private ListBox lvBg;
+        private TextBlock labBgInfo;
+        private System.IO.FileSystemWatcher iniWatcher;
 
         // 今日人品页
         private TextBox txtJrrpIdentify;
@@ -213,6 +287,7 @@ namespace PclTools
             Grid.SetRow(bottomBar, 3);
             grid.Children.Add(bottomBar);
 
+            PclTheme.Track(RefreshNavColors);
             BuildPages();
 
             Loaded += delegate
@@ -225,6 +300,7 @@ namespace PclTools
                 RefreshThemeList();
                 RefreshPatchState();
                 JrrpInit();
+                StartIniWatcher();
                 Log("本机签名公钥：" + key.PubB64);
                 Log("提示：PCL 官方土豆码由官方私钥签发，本工具使用自有密钥（详见 README）。");
             };
@@ -234,14 +310,7 @@ namespace PclTools
         private UIElement BuildTitleBar()
         {
             var title = new Border { CornerRadius = new CornerRadius(8, 8, 0, 0) };
-            var brush = new LinearGradientBrush();
-            brush.StartPoint = new Point(0, 0.5);
-            brush.EndPoint = new Point(1, 0.5);
-            brush.GradientStops.Add(new GradientStop(PclTheme.Title1, 0));
-            brush.GradientStops.Add(new GradientStop(PclTheme.Title2, 0.5));
-            brush.GradientStops.Add(new GradientStop(PclTheme.Title1, 1));
-            brush.Freeze();
-            title.Background = brush;
+            PclTheme.Track(delegate { title.Background = PclTheme.TitleGradient(); });
             title.MouseLeftButtonDown += delegate { try { DragMove(); } catch { } };
 
             var g = new Grid();
@@ -263,7 +332,7 @@ namespace PclTools
 
             var navPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(30, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(navPanel, 1);
-            string[] names = { "下载解锁", "主题列表", "土豆码", "今日人品" };
+            string[] names = { "下载解锁", "主题列表", "土豆码", "今日人品", "外观设置" };
             navs = new Border[names.Length];
             navTexts = new TextBlock[names.Length];
             for (int i = 0; i < names.Length; i++)
@@ -334,6 +403,15 @@ namespace PclTools
             return b;
         }
 
+        private void RefreshNavColors()
+        {
+            for (int i = 0; i < navTexts.Length; i++)
+            {
+                bool sel = navs[i].Tag != null && navs[i].Tag.ToString() == "sel";
+                navTexts[i].Foreground = sel ? PclTheme.Brush(PclTheme.Main) : Brushes.White;
+            }
+        }
+
         // ---------------- 页面切换（滑入 + 淡入，参考 PCL 的 AaX/AaOpacity） ----------------
         private void SwitchPage(int index)
         {
@@ -364,8 +442,8 @@ namespace PclTools
         // ---------------- 页面构建 ----------------
         private void BuildPages()
         {
-            pages = new Grid[4];
-            for (int i = 0; i < 4; i++)
+            pages = new Grid[5];
+            for (int i = 0; i < 5; i++)
             {
                 pages[i] = new Grid { Visibility = Visibility.Collapsed };
                 pageHost.Children.Add(pages[i]);
@@ -374,6 +452,7 @@ namespace PclTools
             BuildThemePage(pages[1]);
             BuildPotatoPage(pages[2]);
             BuildJrrpPage(pages[3]);
+            BuildAppearancePage(pages[4]);
             SwitchPage(0);
         }
 
@@ -410,12 +489,10 @@ namespace PclTools
             btnRestore = MakeButton("还原原版 PCL", false, delegate { DoRestore(); });
             btnRefreshPatch = MakeButton("刷新状态", false, delegate { RefreshPatchState(); });
             btnRestoreUpdate = MakeButton("恢复自动更新", false, delegate { DoRestoreUpdate(); });
-            btnHideTheme42 = MakeButton("移除星空蓝按钮", false, delegate { DoHideTheme42(); });
             bp.Children.Add(btnUnlock);
             bp.Children.Add(btnRestore);
             bp.Children.Add(btnRefreshPatch);
             bp.Children.Add(btnRestoreUpdate);
-            bp.Children.Add(btnHideTheme42);
             sp.Children.Add(bp);
 
 
@@ -452,7 +529,9 @@ namespace PclTools
 
             var bp = new WrapPanel();
             bp.Children.Add(MakeButton("应用选中主题", true, delegate { ApplySelectedTheme(); }));
-            bp.Children.Add(MakeButton("一键启用星空蓝（42）", true, delegate { ApplyTheme(42); }));
+            var btn42 = MakeButton("一键启用星空蓝（42）", true, delegate { ApplyTheme(42); });
+            btn42.ToolTip = "生命、宇宙以及一切的终极答案...";
+            bp.Children.Add(btn42);
             bp.Children.Add(MakeButton("解锁全部隐藏主题", false, delegate { UnlockAllThemes(); }));
             bp.Children.Add(MakeButton("揭示极客蓝答案", false, delegate { RevealPuzzle(); }));
             sp.Children.Add(bp);
@@ -474,15 +553,71 @@ namespace PclTools
             });
 
             var bp2 = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            bp2.Children.Add(MakeButton("把星空蓝加入 PCL 设置列表（第 16 个按钮）", true, delegate { DoInjectThemeButton(); }));
+            var btnAdd42 = MakeButton("把星空蓝加入 PCL 设置列表（第 16 个按钮）", true, delegate { DoInjectThemeButton(); });
+            btnAdd42.ToolTip = "生命、宇宙以及一切的终极答案...";
+            var btnDel42 = MakeButton("从 PCL 设置列表删除星空蓝按钮", false, delegate { DoHideTheme42(); });
+            btnDel42.ToolTip = "撤销第 16 个“星空蓝”按钮，恢复成 PCL 官方的 15 个主题按钮（需退出 PCL）";
+            bp2.Children.Add(btnAdd42);
+            bp2.Children.Add(btnDel42);
             sp.Children.Add(bp2);
 
             sp.Children.Add(new TextBlock
             {
-                Text = "点击后修改 PCL 主程序：设置 → 个性化 → 主题列表会多出第 16 个“星空蓝”单选按钮（需退出 PCL，可还原）。",
+                Text = "「加入」会在 PCL 主程序里生成第 16 个“星空蓝”单选按钮，「删除」则把它撤掉、恢复官方的 15 个（两步都需要先退出 PCL，可随时还原）。",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = PclTheme.Brush(TextGray),
                 Margin = new Thickness(2, 6, 0, 0),
+                FontSize = 12
+            });
+
+            sldHue = CreateSlider(0, 360, out labHue);
+            sldSat = CreateSlider(0, 100, out labSat);
+            sldLight = CreateSlider(0, 40, out labLight);
+            sldDelta = CreateSlider(0, 180, out labDelta);
+            sldHue.ValueChanged += delegate { OnCustomColorChanged(false); };
+            sldSat.ValueChanged += delegate { OnCustomColorChanged(false); };
+            sldLight.ValueChanged += delegate { OnCustomColorChanged(false); };
+            sldDelta.ValueChanged += delegate { OnCustomColorChanged(false); };
+            LoadCustomColorFromIni(false);
+
+            // 自定义主题（14）颜色
+            var cg = new Grid();
+            cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            cg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            cg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            int row = 0;
+            Action<string, Slider, TextBlock> addRow = delegate(string label, Slider s, TextBlock v)
+            {
+                cg.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var tb = new TextBlock { Text = label, Width = 76, VerticalAlignment = VerticalAlignment.Center, Foreground = PclTheme.Brush(TextDark), Margin = new Thickness(0, 4, 8, 4) };
+                Grid.SetRow(tb, row); Grid.SetColumn(tb, 0); cg.Children.Add(tb);
+                Grid.SetRow(s, row); Grid.SetColumn(s, 1); cg.Children.Add(s);
+                v.Width = 44; v.TextAlignment = TextAlignment.Right; v.VerticalAlignment = VerticalAlignment.Center;
+                v.Foreground = PclTheme.Brush(TextGray); v.Margin = new Thickness(8, 0, 0, 0);
+                Grid.SetRow(v, row); Grid.SetColumn(v, 2); cg.Children.Add(v);
+                row++;
+            };
+            addRow("色相", sldHue, labHue);
+            addRow("饱和度", sldSat, labSat);
+            addRow("亮度", sldLight, labLight);
+            addRow("色相偏移", sldDelta, labDelta);
+
+            var cr = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var btnApplyColor = MakeButton("写入自定义颜色", true, delegate { ApplyCustomColor(true); });
+            btnApplyColor.ToolTip = "写入 PCL 的自定义主题设置；PCL 正在运行时会立刻套用";
+            var btnSyncColor = MakeButton("从 PCL 读回", false, delegate { LoadCustomColorFromIni(true); });
+            cr.Children.Add(btnApplyColor);
+            cr.Children.Add(btnSyncColor);
+            Grid.SetRow(cr, row); Grid.SetColumnSpan(cr, 3);
+            cg.Children.Add(cr);
+
+            sp.Children.Add(MakeCard("自定义主题（14）的颜色", cg));
+            sp.Children.Add(new TextBlock
+            {
+                Text = "这四项就是 PCL「设置 → 个性化 → 自定义」里的那四个滑块。拖动即可预览本工具的颜色；点「写入自定义颜色」会存进 PCL，PCL 正在运行时还会通过界面自动化立刻套用。",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = PclTheme.Brush(TextGray),
+                Margin = new Thickness(2, 8, 0, 0),
                 FontSize = 12
             });
 
@@ -551,6 +686,136 @@ namespace PclTools
             return null;
         }
 
+        // ---------------- 外观设置 ----------------
+        private UIElement BuildAppearancePage(Grid page)
+        {
+            var sp = new StackPanel();
+
+            sp.Children.Add(new TextBlock
+            {
+                Text = "PCL 的背景图来自 PCL\\Pictures 文件夹：它会在每次启动、或者你在「设置 → 个性化」里点随机背景按钮时，随机挑一张。把图片放进来就能用，这一页负责管理这个文件夹。",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = PclTheme.Brush(TextDark),
+                Margin = new Thickness(2, 0, 0, 8)
+            });
+
+            var body = new Grid();
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            labBgInfo = new TextBlock { Foreground = PclTheme.Brush(TextGray), Margin = new Thickness(0, 0, 0, 6) };
+            body.Children.Add(labBgInfo);
+
+            lvBg = new ListBox { Height = 232, FontSize = 13 };
+            lvBg.SelectionMode = SelectionMode.Single;
+            Grid.SetRow(lvBg, 1);
+            body.Children.Add(lvBg);
+
+            var bp = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+            var btnAdd = MakeButton("添加图片…", true, delegate { AddBackgroundImage(); });
+            btnAdd.ToolTip = "复制到 PCL\\Pictures，重名自动加序号";
+            var btnDel = MakeButton("删除选中", false, delegate { DeleteBackgroundImage(); });
+            var btnOpen = MakeButton("打开文件夹", false, delegate { OpenBackgroundFolder(); });
+            var btnApply = MakeButton("让 PCL 立刻换一张", false, delegate { RefreshPclBackground(); });
+            btnApply.ToolTip = "PCL 正在运行时，通过界面自动化点一下它的随机背景按钮";
+            bp.Children.Add(btnAdd);
+            bp.Children.Add(btnDel);
+            bp.Children.Add(btnOpen);
+            bp.Children.Add(btnApply);
+            Grid.SetRow(bp, 2);
+            body.Children.Add(bp);
+
+            sp.Children.Add(MakeCard("PCL 背景图", body));
+            sp.Children.Add(new TextBlock
+            {
+                Text = "支持 png / jpg / jpeg / bmp / gif / webp；PCL 只认文件本身，不会管分辨率——建议 1920×1080 以上。删除后 PCL 下次启动就不会再挑到它。",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = PclTheme.Brush(TextGray),
+                Margin = new Thickness(2, 10, 0, 0),
+                FontSize = 12
+            });
+            page.Children.Add(WrapScroll(sp));
+            RefreshBackgroundList();
+            return null;
+        }
+
+        private void RefreshBackgroundList()
+        {
+            if (lvBg == null) return;
+            string pcl = pclExe ?? Core.FindPclExe();
+            if (pcl == null)
+            {
+                if (labBgInfo != null) labBgInfo.Text = "还没指定 PCL 主程序。";
+                return;
+            }
+            string dir = Core.PicturesDir(pcl);
+            string[] files = Core.ListBackgrounds(pcl);
+            lvBg.Items.Clear();
+            foreach (string f in files) lvBg.Items.Add(Path.GetFileName(f));
+            if (labBgInfo != null)
+                labBgInfo.Text = "文件夹：" + dir + "（" + files.Length + " 张图片）";
+        }
+
+        private void AddBackgroundImage()
+        {
+            string pcl = pclExe ?? Core.FindPclExe();
+            if (pcl == null) { Log("还没找到 PCL 主程序。"); return; }
+            var dlg = new Microsoft.Win32.OpenFileDialog();
+            dlg.Title = "选择背景图片";
+            dlg.Filter = "图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|所有文件|*.*";
+            dlg.Multiselect = true;
+            if (dlg.ShowDialog(this) != true) return;
+            int n = 0;
+            foreach (string f in dlg.FileNames)
+            {
+                try { Core.AddBackground(pcl, f); n++; }
+                catch (Exception ex) { Log("添加失败：" + Path.GetFileName(f) + " — " + ex.Message); }
+            }
+            RefreshBackgroundList();
+            Log("已添加 " + n + " 张背景图到 PCL\\Pictures。");
+        }
+
+        private void DeleteBackgroundImage()
+        {
+            string pcl = pclExe ?? Core.FindPclExe();
+            if (pcl == null || lvBg == null) return;
+            string sel = lvBg.SelectedItem as string;
+            if (sel == null) { Log("先在列表里选一张图片。"); return; }
+            string path = Path.Combine(Core.PicturesDir(pcl), sel);
+            try
+            {
+                File.Delete(path);
+                RefreshBackgroundList();
+                Log("已删除背景图：" + sel);
+            }
+            catch (Exception ex) { Log("删除失败：" + ex.Message); }
+        }
+
+        private void OpenBackgroundFolder()
+        {
+            string pcl = pclExe ?? Core.FindPclExe();
+            if (pcl == null) return;
+            string dir = Core.PicturesDir(pcl);
+            try
+            {
+                Directory.CreateDirectory(dir);
+                System.Diagnostics.Process.Start("explorer.exe", "\"" + dir + "\"");
+            }
+            catch (Exception ex) { Log("打开文件夹失败：" + ex.Message); }
+        }
+
+        private void RefreshPclBackground()
+        {
+            if (PclBridge.Running && PclBridge.RefreshBackground())
+            {
+                Log("已通知 PCL 换一张背景图。");
+                return;
+            }
+            Log(PclBridge.Running
+                ? "PCL 正在运行，但没能点到它的随机背景按钮；可以在 PCL「设置 → 个性化」里手动点一下。"
+                : "PCL 没在运行。图片已经放进文件夹，下次启动 PCL 会随机用到。");
+        }
         private UIElement BuildJrrpPage(Grid page)
         {
             var sp = new StackPanel();
@@ -812,6 +1077,18 @@ namespace PclTools
                 BorderBrush = PclTheme.Brush(PclTheme.Main),
                 FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal
             };
+            PclTheme.Track(delegate
+            {
+                if (primary)
+                {
+                    b.BorderBrush = PclTheme.Brush(PclTheme.Main);
+                }
+                else
+                {
+                    b.Foreground = PclTheme.Brush(PclTheme.MainPress);
+                    b.BorderBrush = PclTheme.Brush(PclTheme.Main);
+                }
+            });
             if (handler != null) b.Click += handler;
             return b;
         }
@@ -830,6 +1107,7 @@ namespace PclTools
                 Foreground = PclTheme.Brush(PclTheme.Main),
                 BorderThickness = new Thickness(0)
             };
+            PclTheme.Track(delegate { b.Foreground = PclTheme.Brush(PclTheme.Main); });
             if (handler != null) b.Click += handler;
             return b;
         }
@@ -1159,6 +1437,143 @@ namespace PclTools
             finally { busy = false; }
         }
 
+        private static Slider CreateSlider(int min, int max, out TextBlock label)
+        {
+            var s = new Slider
+            {
+                Minimum = min,
+                Maximum = max,
+                TickFrequency = 1,
+                IsSnapToTickEnabled = true,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 4, 8, 4)
+            };
+            label = new TextBlock { Text = ((int)s.Value).ToString() };
+            return s;
+        }
+
+        private void LoadCustomColorFromIni(bool writeBack)
+        {
+            if (pclExe == null) return;
+            int[] v = Core.ReadThemeSettings(pclExe);
+            suppressColorEvent = true;
+            try
+            {
+                sldHue.Value = Math.Max(0, Math.Min(360, v[1]));
+                sldSat.Value = Math.Max(0, Math.Min(100, v[2]));
+                sldLight.Value = Math.Max(0, Math.Min(40, v[3]));
+                sldDelta.Value = Math.Max(0, Math.Min(180, v[4]));
+                labHue.Text = ((int)sldHue.Value).ToString();
+                labSat.Text = ((int)sldSat.Value).ToString();
+                labLight.Text = ((int)sldLight.Value).ToString();
+                labDelta.Text = ((int)sldDelta.Value).ToString();
+            }
+            finally { suppressColorEvent = false; }
+            if (writeBack) Log("已从 PCL 读回自定义颜色：色相 " + v[1] + "，饱和度 " + v[2] + "，亮度 " + v[3] + "，色相偏移 " + v[4] + "。");
+        }
+
+        private void OnCustomColorChanged(bool toPcl)
+        {
+            if (suppressColorEvent || sldHue == null) return;
+            int hue = (int)sldHue.Value;
+            int sat = (int)sldSat.Value;
+            int light = (int)sldLight.Value;
+            int delta = (int)sldDelta.Value;
+            if (labHue != null)
+            {
+                labHue.Text = hue.ToString();
+                labSat.Text = sat.ToString();
+                labLight.Text = light.ToString();
+                labDelta.Text = delta.ToString();
+            }
+            if (toPcl && pclExe != null)
+            {
+                try
+                {
+                    Core.WriteIniValue(pclExe, "UiLauncherHue", hue.ToString());
+                    Core.WriteIniValue(pclExe, "UiLauncherSat", sat.ToString());
+                    Core.WriteIniValue(pclExe, "UiLauncherLight", light.ToString());
+                    Core.WriteIniValue(pclExe, "UiLauncherDelta", delta.ToString());
+                    lastColorWrite = DateTime.Now;
+                    Log("已写入自定义颜色：色相 " + hue + "，饱和度 " + sat + "，亮度 " + light + "，色相偏移 " + delta + "。");
+                }
+                catch (Exception ex) { Log("写入自定义颜色失败：" + ex.Message); }
+            }
+            int cur;
+            string now = pclExe != null ? Core.ReadThemeInIni(pclExe) : null;
+            if (now != null && int.TryParse(now, out cur) && cur == 14)
+                PclTheme.Apply(new int[] { 14, hue, sat, light, delta });
+            if (toPcl && PclBridge.Running)
+            {
+                if (PclBridge.SetCustomColor(hue, sat, light, delta)) Log("已让 PCL 立刻套用新的自定义颜色。");
+                else Log("PCL 正在运行，但没能自动拖动它的滑块；重启 PCL 后同样会生效。");
+            }
+        }
+
+        private void ApplyCustomColor(bool toPcl)
+        {
+            OnCustomColorChanged(toPcl);
+        }
+
+        private void UpdateThemeLabel()
+        {
+            if (labThemeNow == null) return;
+            string now = pclExe != null ? Core.ReadThemeInIni(pclExe) : null;
+            string name = "";
+            int id;
+            if (now != null && int.TryParse(now, out id))
+            {
+                ThemeItem t = ThemeKit.Find(id);
+                if (t != null) name = "（" + t.Name + "）";
+            }
+            labThemeNow.Text = now != null
+                ? "当前 PCL 的 UiLauncherTheme：" + now + name
+                : "未读取到当前主题（请先运行一次 PCL）";
+        }
+
+        /// <summary>盯着 PCL\Setup.ini：PCL 里换主题后，这个窗口立刻跟着换色。</summary>
+        private void StartIniWatcher()
+        {
+            try
+            {
+                if (iniWatcher != null) { iniWatcher.Dispose(); iniWatcher = null; }
+                if (pclExe == null) return;
+                string ini = Core.SetupIniPath(pclExe);
+                string dir = Path.GetDirectoryName(ini);
+                if (!Directory.Exists(dir)) return;
+                var w = new FileSystemWatcher(dir, Path.GetFileName(ini));
+                w.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime;
+                w.EnableRaisingEvents = true;
+                FileSystemEventHandler h = delegate
+                {
+                    try
+                    {
+                        Dispatcher.BeginInvoke((Action)delegate { ReloadThemeFromIni(); });
+                    }
+                    catch { }
+                };
+                w.Changed += h;
+                w.Created += h;
+                iniWatcher = w;
+            }
+            catch (Exception ex) { Log("监听 Setup.ini 失败：" + ex.Message); }
+        }
+
+        private DateTime lastIniReload = DateTime.MinValue;
+
+        private void ReloadThemeFromIni()
+        {
+            if (pclExe == null) return;
+            if ((DateTime.Now - lastIniReload).TotalMilliseconds < 120) return;
+            if ((DateTime.Now - lastColorWrite).TotalMilliseconds < 900) return;
+            lastIniReload = DateTime.Now;
+            int before = PclTheme.ThemeId;
+            PclTheme.Load(pclExe);
+            UpdateThemeLabel();
+            if (PclTheme.ThemeId != before &&
+                (currentPage == 1 || currentPage == 4))
+                Log("检测到 PCL 主题变化，已同步为 " + PclTheme.ThemeId + "。");
+        }
         private void RefreshThemeList()
         {
             if (lvThemes == null) return;
@@ -1190,14 +1605,22 @@ namespace PclTools
             try
             {
                 if (pclExe == null) { Log("未找到 PCL 主程序。"); return; }
-                if (Core.PclRunning()) { Log("检测到 PCL 正在运行，请先退出（PCL 退出时会覆盖 Setup.ini）。"); return; }
                 ThemeItem t = ThemeKit.Find(id);
                 if (t == null) { Log("未知主题：" + id); return; }
+                bool running = Core.PclRunning();
                 string r = ThemeKit.Apply(pclExe, identify, id, t.Hidden);
                 Log(r);
-                if (id == 42)
+                if (id == 42 && !running)
                     Log("星空蓝（42）已写入 Setup.ini；PCL 设置页不会多出按钮（那是编译进界面的固定列表），但启动后主题与标题栏即变为星空蓝。");
+                if (running)
+                {
+                    Log("检测到 PCL 正在运行，正在通知它立刻切换…");
+                    if (PclBridge.SelectTheme(id)) Log("已让 PCL 立刻切到「" + t.Name + "」。");
+                    else Log("没能通过界面自动化切换（PCL 可能不在设置页，或控件没找到）；重启 PCL 后同样会生效。");
+                }
                 RefreshThemeList();
+                PclTheme.Load(pclExe);
+                UpdateThemeLabel();
             }
             catch (Exception ex)
             {

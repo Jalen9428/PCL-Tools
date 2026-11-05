@@ -538,6 +538,91 @@ namespace PclTools
             File.WriteAllLines(ini, list.ToArray(), new UTF8Encoding(false));
         }
 
+        // ---------------- 主题与外观设置（Setup.ini） ----------------
+        public static string ReadIniValue(string exePath, string key)
+        {
+            string ini = SetupIniPath(exePath);
+            if (!File.Exists(ini)) return null;
+            foreach (string line in File.ReadAllLines(ini, Encoding.UTF8))
+            {
+                string t = line.Trim();
+                if (t.StartsWith(key + ":", StringComparison.OrdinalIgnoreCase))
+                    return t.Substring(key.Length + 1).Trim();
+            }
+            return null;
+        }
+
+        public static void WriteIniValue(string exePath, string key, string value)
+        {
+            string ini = SetupIniPath(exePath);
+            if (!File.Exists(ini)) return;
+            var lines = new List<string>(File.ReadAllLines(ini, Encoding.UTF8));
+            bool done = false;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                if (lines[i].TrimStart().StartsWith(key + ":", StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = key + ":" + value;
+                    done = true;
+                    break;
+                }
+            }
+            if (!done) lines.Add(key + ":" + value);
+            File.WriteAllLines(ini, lines.ToArray(), new UTF8Encoding(false));
+        }
+
+        /// <summary>读取主题设置：{theme, hue, sat, light, delta}；theme 为 -1 表示没读到。</summary>
+        public static int[] ReadThemeSettings(string exePath)
+        {
+            var v = new int[] { -1, 180, 80, 20, 90 };
+            int x;
+            string s = ReadThemeInIni(exePath);
+            if (s != null && int.TryParse(s, out x)) v[0] = x;
+            if (int.TryParse(ReadIniValue(exePath, "UiLauncherHue") ?? "", out x)) v[1] = x;
+            if (int.TryParse(ReadIniValue(exePath, "UiLauncherSat") ?? "", out x)) v[2] = x;
+            if (int.TryParse(ReadIniValue(exePath, "UiLauncherLight") ?? "", out x)) v[3] = x;
+            if (int.TryParse(ReadIniValue(exePath, "UiLauncherDelta") ?? "", out x)) v[4] = x;
+            return v;
+        }
+
+        public static string PicturesDir(string exePath)
+        {
+            return Path.Combine(Path.GetDirectoryName(exePath), @"PCL\Pictures");
+        }
+
+        public static string[] ListBackgrounds(string exePath)
+        {
+            string dir = PicturesDir(exePath);
+            if (!Directory.Exists(dir)) return new string[0];
+            var list = new List<string>();
+            foreach (string f in Directory.GetFiles(dir))
+            {
+                string e = Path.GetExtension(f).ToLowerInvariant();
+                if (e == ".ini" || e == ".db") continue;
+                list.Add(f);
+            }
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            return list.ToArray();
+        }
+
+        /// <summary>把图片复制进 PCL\Pictures（PCL 会从中随机取一张当背景）。返回目标路径。</summary>
+        public static string AddBackground(string exePath, string sourceFile)
+        {
+            string dir = PicturesDir(exePath);
+            Directory.CreateDirectory(dir);
+            string name = Path.GetFileName(sourceFile);
+            string dest = Path.Combine(dir, name);
+            if (File.Exists(dest))
+            {
+                string stem = Path.GetFileNameWithoutExtension(name);
+                string ext = Path.GetExtension(name);
+                int i = 2;
+                while (File.Exists(dest)) { dest = Path.Combine(dir, stem + " (" + i + ")" + ext); i++; }
+            }
+            File.Copy(sourceFile, dest, false);
+            return dest;
+        }
+
         // ---------------- 公钥替换 ----------------
         public static string BackupDir
         {
@@ -906,7 +991,7 @@ namespace PclTools
                         foreach (var ins in tins)
                         {
                             if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "星空蓝") hasTitle = true;
-                            if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "一闪一闪亮晶晶，满天都是小星星~") hasTip = true;
+                            if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "生命、宇宙以及一切的终极答案...") hasTip = true;
                         }
                         for (int i = 0; i + 3 < tins.Count; i++)
                         {
@@ -918,8 +1003,7 @@ namespace PclTools
                         }
                         theme42 = hasTitle && hasTip && hasMove14;
                     }
-                }
-                list.Add(new PatchInfo("星空蓝主题按钮", "在 PCL 设置 → 个性化 → 主题列表中加入第 16 个按钮（星空蓝 / Id 42）", theme42));
+                }
 
                 asm.Dispose();
             }
@@ -934,7 +1018,7 @@ namespace PclTools
         {
             string[] names = { "下载页加载器", "下载页“安装”入口", "整合包安装调度", "本地整合包安装", "资源详情页一键安装",
                                "修改页 MC 版本卡片", "版本选择页下载按钮", "实例禁用页下载按钮", "启动页“下载游戏”",
-                               "社区资源“安装整合包”", "禁用自更新", "星空蓝主题按钮" };
+                               "社区资源“安装整合包”", "禁用自更新" };
             foreach (string n in names) list.Add(new PatchInfo(n, detail, applied));
         }
 
@@ -954,7 +1038,7 @@ namespace PclTools
             var before = GetStatus(exe);
             if (before.Count > 0 && before.All(x => x.Applied))
             {
-                log("检测到 12 处补丁均已应用，无需重复操作。");
+                log("检测到 11 处补丁均已应用，无需重复操作。");
                 return "全部补丁均已应用，无需重复操作。";
             }
 
@@ -1010,8 +1094,7 @@ namespace PclTools
                 PatchPageInstanceModDisabled(m); done++; log("  [8/11] 实例禁用页下载按钮  ✓");
                 PatchPageLaunchLeft(m); done++; log("  [9/11] 启动页“下载游戏”  ✓");
                 PatchPageResource(m); done++; log("  [10/11] 社区资源“安装整合包”  ✓");
-                PatchP7(m); done++; log("  [11/11] 禁用自更新  ✓");
-                PatchTheme42(m); done++; log("  [12] 星空蓝主题按钮（PCL 设置页第 16 个主题）  ✓");
+                PatchP7(m); done++; log("  [11/11] 禁用自更新  ✓");
 
                 Verify(m);
                 log("写盘前校验通过（无悬空引用）");
@@ -1800,7 +1883,7 @@ namespace PclTools
             code.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Callvirt, setText));
             // rb.ToolTip = "...";
             code.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldloc, rb));
-            code.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldstr, "一闪一闪亮晶晶，满天都是小星星~"));
+            code.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldstr, "生命、宇宙以及一切的终极答案..."));
             code.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Callvirt, setToolTip));
             // Grid.SetColumn(rb, 5); Grid.SetRow(rb, 2);  // 第三行最后一个
             code.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldloc, rb));
@@ -1946,7 +2029,7 @@ namespace PclTools
                     foreach (var ins in tins)
                     {
                         if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "星空蓝") hasTitle = true;
-                        if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "一闪一闪亮晶晶，满天都是小星星~") hasTip = true;
+                        if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && (string)ins.Operand == "生命、宇宙以及一切的终极答案...") hasTip = true;
                     }
                     for (int i = 0; i + 3 < tins.Count; i++)
                     {
@@ -2147,6 +2230,171 @@ namespace PclTools
                 i = e + 1;
             }
             return string.Join(" · ", parts.ToArray());
+        }
+    }
+
+    // ======================================================================
+    //  PclBridge：PCL 正在运行时，用 UI 自动化让它立刻应用设置
+    // ======================================================================
+    internal static class PclBridge
+    {
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool SetCursorPos(int x, int y);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern void mouse_event(uint f, uint dx, uint dy, uint d, UIntPtr e);
+
+        public static IntPtr Handle()
+        {
+            foreach (Process p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (!string.Equals(p.ProcessName, "Plain Craft Launcher 2", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (p.MainWindowHandle != IntPtr.Zero) return p.MainWindowHandle;
+                }
+                catch { }
+            }
+            return IntPtr.Zero;
+        }
+
+        public static bool Running { get { return Handle() != IntPtr.Zero; } }
+
+        private static System.Windows.Automation.AutomationElement Root()
+        {
+            IntPtr h = Handle();
+            return h == IntPtr.Zero ? null : System.Windows.Automation.AutomationElement.FromHandle(h);
+        }
+
+        private static System.Windows.Automation.AutomationElement Find(System.Windows.Automation.AutomationElement root, System.Windows.Automation.AutomationProperty prop, object value)
+        {
+            if (root == null) return null;
+            try
+            {
+                var c = new System.Windows.Automation.PropertyCondition(prop, value);
+                return root.FindFirst(System.Windows.Automation.TreeScope.Descendants, c);
+            }
+            catch { return null; }
+        }
+
+        private static System.Windows.Automation.AutomationElement ById(System.Windows.Automation.AutomationElement root, string id)
+        {
+            return Find(root, System.Windows.Automation.AutomationElement.AutomationIdProperty, id);
+        }
+
+        private static System.Windows.Automation.AutomationElement ByName(System.Windows.Automation.AutomationElement root, string name)
+        {
+            return Find(root, System.Windows.Automation.AutomationElement.NameProperty, name);
+        }
+
+        /// <summary>能 Invoke/Select/Toggle 就直接用模式，否则退回鼠标点一下。</summary>
+        private static bool Click(System.Windows.Automation.AutomationElement el)
+        {
+            if (el == null) return false;
+            object pat;
+            if (el.TryGetCurrentPattern(System.Windows.Automation.InvokePattern.Pattern, out pat))
+            {
+                try { ((System.Windows.Automation.InvokePattern)pat).Invoke(); return true; } catch { }
+            }
+            if (el.TryGetCurrentPattern(System.Windows.Automation.SelectionItemPattern.Pattern, out pat))
+            {
+                try { ((System.Windows.Automation.SelectionItemPattern)pat).Select(); return true; } catch { }
+            }
+            if (el.TryGetCurrentPattern(System.Windows.Automation.TogglePattern.Pattern, out pat))
+            {
+                try { ((System.Windows.Automation.TogglePattern)pat).Toggle(); return true; } catch { }
+            }
+            System.Windows.Rect r;
+            try { r = el.Current.BoundingRectangle; } catch { return false; }
+            if (r.IsEmpty || r.Width < 2 || r.Height < 2) return false;
+            try
+            {
+                IntPtr h = Handle();
+                if (h != IntPtr.Zero) SetForegroundWindow(h);
+                System.Threading.Thread.Sleep(140);
+                SetCursorPos((int)(r.Left + r.Width / 2), (int)(r.Top + r.Height / 2));
+                System.Threading.Thread.Sleep(70);
+                mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+                mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>点顶部「设置」，再点左侧「个性化」。</summary>
+        private static bool GoPersonalize()
+        {
+            var root = Root();
+            if (root == null) return false;
+            var setup = ByName(root, "设置");
+            if (setup != null) { Click(setup); System.Threading.Thread.Sleep(520); }
+            root = Root();
+            var per = ByName(root, "个性化");
+            if (per == null) return false;
+            Click(per);
+            System.Threading.Thread.Sleep(520);
+            return true;
+        }
+
+        private static readonly string[] ThemeNames =
+        {
+            "龙猫蓝", "甜柠青", "小草绿", "菠萝黄", "橡木棕", "玄素黑", "铁杆粉", "神秘紫",
+            "秋仪金", "活跃橙", "跳票红", "极客蓝", "滑稽彩", "欧皇彩", "自定义"
+        };
+
+        private static string ThemeName(int id)
+        {
+            return (id >= 0 && id < ThemeNames.Length) ? ThemeNames[id] : null;
+        }
+
+        /// <summary>让 PCL 立刻切到指定主题（需 PCL 正在运行）。</summary>
+        public static bool SelectTheme(int id)
+        {
+            if (!Running) return false;
+            if (!GoPersonalize()) return false;
+            var root = Root();
+            var el = ById(root, "RadioLauncherTheme" + id);
+            if (el == null) el = ByName(root, ThemeName(id));
+            if (el == null) return false;
+            return Click(el);
+        }
+
+        /// <summary>让 PCL 立刻套用自定义主题的色相 / 饱和度 / 亮度 / 色相偏移。</summary>
+        public static bool SetCustomColor(int hue, int sat, int light, int delta)
+        {
+            if (!Running) return false;
+            if (!GoPersonalize()) return false;
+            var root = Root();
+            bool any = false;
+            any |= SetSlider(ById(root, "SliderLauncherHue"), hue);
+            any |= SetSlider(ById(root, "SliderLauncherSat"), sat);
+            any |= SetSlider(ById(root, "SliderLauncherLight"), light);
+            any |= SetSlider(ById(root, "SliderLauncherDelta"), delta);
+            return any;
+        }
+
+        private static bool SetSlider(System.Windows.Automation.AutomationElement el, int value)
+        {
+            if (el == null) return false;
+            object pat;
+            if (!el.TryGetCurrentPattern(System.Windows.Automation.RangeValuePattern.Pattern, out pat)) return false;
+            try { ((System.Windows.Automation.RangeValuePattern)pat).SetValue(value); return true; }
+            catch { return false; }
+        }
+
+        /// <summary>让 PCL 立刻从背景图文件夹里随机换一张。</summary>
+        public static bool RefreshBackground()
+        {
+            if (!Running) return false;
+            if (!GoPersonalize()) return false;
+            var root = Root();
+            var el = ById(root, "BtnBackgroundRefresh");
+            if (el == null) el = ByName(root, "刷新背景图片");
+            if (el == null) el = ById(root, "BtnBackground");
+            if (el == null) el = ByName(root, "刷新背景");
+            if (el == null) return false;
+            return Click(el);
         }
     }
 
