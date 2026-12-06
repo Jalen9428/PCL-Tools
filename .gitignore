@@ -1,4 +1,4 @@
-﻿# 编译产物
+# 编译产物
 bin/
 obj/
 *.pdb
@@ -11,6 +11,9 @@ backup/
 cli_last.txt
 wpf_error.txt
 trace.txt
+
+# 官网（部署用，不随源码发布）
+site/
 
 # 系统
 Thumbs.db
