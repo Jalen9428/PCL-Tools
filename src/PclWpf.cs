@@ -950,6 +950,34 @@ namespace PclTools
             {
                 bool official = IsOfficialBuild(exe);
                 AddAll(list, !official, official ? "原版 PCL，未解锁" : "已解锁");
+                // 「恢复自动更新」只撤销 P7：哈希已变但自更新其实是开着的，单独校正这一项
+                if (!official)
+                {
+                    bool p7 = true;
+                    try
+                    {
+                        var asm0 = Mono.Cecil.AssemblyDefinition.ReadAssembly(exe);
+                        try
+                        {
+                            TypeDefinition ms0 = asm0.MainModule.GetType("PCL.ModSecret");
+                            if (ms0 != null)
+                            {
+                                var mi0 = ms0.Methods.FirstOrDefault(x => x.Name == "UpdateStart" && x.Parameters.Count >= 1);
+                                p7 = mi0 != null && mi0.HasBody && mi0.Body.Instructions.Count == 1
+                                     && mi0.Body.Instructions[0].OpCode == Mono.Cecil.Cil.OpCodes.Ret;
+                            }
+                        }
+                        finally { asm0.Dispose(); }
+                    }
+                    catch { }
+                    if (!p7)
+                        for (int i = 0; i < list.Count; i++)
+                            if (list[i].Name == "禁用自更新")
+                            {
+                                list[i] = new PatchInfo("禁用自更新", "已手动恢复自动更新（P7 未应用）", false);
+                                break;
+                            }
+                }
                 return list;
             }
 
@@ -1085,7 +1113,7 @@ namespace PclTools
                 TypeDefinition ms = m.GetType("PCL.ModSecret");
                 if (ms != null)
                 {
-                    var mi = ms.Methods.FirstOrDefault(x => x.Name == "UpdateStart" && x.Parameters.Count == 2);
+                    var mi = ms.Methods.FirstOrDefault(x => x.Name == "UpdateStart" && x.Parameters.Count >= 1);
                     p7 = mi != null && mi.HasBody && mi.Body.Instructions.Count == 1 && mi.Body.Instructions[0].OpCode == Mono.Cecil.Cil.OpCodes.Ret;
                 }
                 list.Add(new PatchInfo("禁用自更新", "避免补丁版被官方自动更新覆盖（P7）", p7));
@@ -1456,7 +1484,7 @@ namespace PclTools
         {
             return RestoreSingle(exe, log, delegate(ModuleDefinition cur, ModuleDefinition bak)
             {
-                RestoreMethodFromBackup(cur, bak, "PCL.ModSecret", "UpdateStart", 2);
+                RestoreMethodFromBackup(cur, bak, "PCL.ModSecret", "UpdateStart", -1);
             }, "自动更新已恢复（撤销补丁 P7）。重启 PCL 后，“检查更新”与官方更新推送会重新生效。注意：这也会让补丁版被官方更新覆盖。");
         }
 
@@ -1523,6 +1551,9 @@ namespace PclTools
             var curMethod = GetMethod(GetType(cur, typeName), methodName, paramCount);
             var bakMethod = GetMethod(bakType, methodName, paramCount);
             if (!bakMethod.HasBody) throw new Exception("备份方法没有方法体：" + typeName + "." + methodName);
+            if (curMethod.Parameters.Count != bakMethod.Parameters.Count)
+                throw new Exception("备份里的 " + typeName + "." + methodName + " 有 " + bakMethod.Parameters.Count +
+                    " 个参数，当前程序是 " + curMethod.Parameters.Count + " 个 —— 备份与当前 PCL 版本不一致，无法从备份恢复这个方法。");
 
             var src = bakMethod.Body;
             var body = new Mono.Cecil.Cil.MethodBody(curMethod);
@@ -1610,8 +1641,12 @@ namespace PclTools
 
         private static Mono.Cecil.MethodDefinition GetMethod(TypeDefinition t, string name, int paramCount)
         {
-            var list = t.Methods.Where(x => x.Name == name && x.Parameters.Count == paramCount).ToList();
-            if (list.Count != 1) throw new Exception("方法定位失败：" + t.FullName + "." + name + "/" + paramCount + " = " + list.Count);
+            var list = (paramCount < 0
+                ? t.Methods.Where(x => x.Name == name)
+                : t.Methods.Where(x => x.Name == name && x.Parameters.Count == paramCount)).ToList();
+            if (list.Count != 1)
+                throw new Exception("方法定位失败：" + t.FullName + "." + name +
+                    (paramCount < 0 ? "" : "/" + paramCount) + " = " + list.Count);
             return list[0];
         }
 
@@ -2344,7 +2379,7 @@ namespace PclTools
             bool p7 = false;
             if (ms != null)
             {
-                var mi = ms.Methods.FirstOrDefault(x => x.Name == "UpdateStart" && x.Parameters.Count == 2);
+                var mi = ms.Methods.FirstOrDefault(x => x.Name == "UpdateStart" && x.Parameters.Count >= 1);
                 p7 = mi != null && mi.HasBody && mi.Body.Instructions.Count == 1;
             }
             list.Add(new PatchInfo("禁用自更新", "", p7));
