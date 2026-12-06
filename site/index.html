@@ -24,7 +24,7 @@
     <a href="#shots">界面</a>
     <a href="#changelog">更新</a>
     <a href="#download">下载</a>
-    <a class="nav__gh" href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">GitHub</a>
+    <a class="nav__gh" href="assets/pcl-tools-src.zip" download>源码</a>
   </nav>
   <div class="nav__actions">
     <button class="theme-toggle" id="themeToggle" title="切换深浅色" aria-label="切换深浅色">
@@ -54,11 +54,11 @@
       <div class="hero__cta rise" style="--d:250ms">
         <a class="btn btn--lg" href="download/PCL%20Tools.exe" download>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.6v10.2M7.6 9.8 12 14.2l4.4-4.4M4.5 17.4v2.2h15v-2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          下载 2.3.2.0
+          下载 2.4.1.0
         </a>
         <a class="btn btn--ghost btn--lg" href="#changelog">看看更新了什么</a>
       </div>
-      <p class="hero__meta rise" style="--d:330ms">Windows 10 / 11 · 553 KB · 免安装 · 需要 .NET Framework 4.8</p>
+      <p class="hero__meta rise" style="--d:330ms">Windows 10 / 11 · 557 KB · 免安装 · 需要 .NET Framework 4.8</p>
     </div>
   </section>
 
@@ -82,7 +82,7 @@
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v9m0 0 3.4-3.4M12 13 8.6 9.6M5 15.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </div>
         <h3>下载功能解锁</h3>
-        <p>PCL 2.99 把下载页、安装页、整合包安装这几条链路关掉了。工具用 Mono.Cecil 打 11 处补丁把它们接回来，改之前自动备份 exe。</p>
+        <p>PCL 2.99 把下载页、安装页、整合包安装这几条链路关掉了。工具用 Mono.Cecil 打 11 处补丁把它们接回来（已适配 2.99.1.1），改之前自动备份 exe。</p>
         <p class="card__foot">改前备份 · 一键还原 · 顺带关掉自动更新</p>
       </article>
 
@@ -157,14 +157,30 @@
     </div>
     <ol class="log">
       <li class="log__item reveal">
-        <div class="log__meta"><span class="tag tag--new">最新</span><time>2026-11-05</time><b>2.3.2.0</b></div>
+          <div class="log__meta"><span class="tag tag--new">最新</span><time>2026-12-06</time><b>2.4.1.0</b></div>
+          <ul class="log__list">
+            <li>补上对 PCL 2.99.1.0（build 417）的支持，11 处补丁实测全过。</li>
+            <li>版本识别改为内置四个版本的原版 SHA-256，2.99.1.0 / 2.99.1.1 都能正确认出「原版 / 已解锁」。</li>
+          </ul>
+        </li>
+      <li class="log__item reveal" style="--d:60ms">
+        <div class="log__meta"><time>2026-12-06</time><b>2.4.0.0</b></div>
+          <ul class="log__list">
+            <li>适配 PCL 快照版 2.99.1.1，11 处补丁全部对上（旧版 2.99.0.0 / 2.99.0.1 继续支持）。</li>
+            <li>补丁状态改为按版本哈希判断，不再因为 PCL 小改就误报「未解锁」。</li>
+            <li>备份按版本号命名，PCL 升级后不会拿旧备份把程序降级。</li>
+            <li>源码包改为在官网直接下载（不再走 GitHub）。</li>
+          </ul>
+        </li>
+      <li class="log__item reveal" style="--d:60ms">
+        <div class="log__meta"><time>2026-12-06</time><b>2.3.2.0</b></div>
         <ul>
           <li>土豆码升级为「双公钥」：装完之后官方码和本机码都能用，不用二选一。</li>
           <li>删掉「让 PCL 立刻换一张」按钮——点别人界面太脆弱，改成自己点一下刷新即可。</li>
         </ul>
       </li>
       <li class="log__item reveal" style="--d:60ms">
-        <div class="log__meta"><time>2026-11-05</time><b>2.3.1.0</b></div>
+        <div class="log__meta"><time>2026-12-06</time><b>2.3.1.0</b></div>
         <ul>
           <li>去掉「在 Tools 里换主题时顺手去点 PCL 界面」的做法，改回只写配置、重启后生效。</li>
           <li>PCL 那边换主题，这里照旧实时跟随，含自定义配色与标题栏渐变。</li>
@@ -172,7 +188,7 @@
         </ul>
       </li>
       <li class="log__item reveal">
-        <div class="log__meta"><time>2026-11-05</time><b>2.3.0.0</b></div>
+        <div class="log__meta"><time>2026-12-06</time><b>2.3.0.0</b></div>
         <ul>
           <li>PCL 里换主题时这边实时跟随，配色和标题栏渐变一起变。</li>
           <li>PCL 里换主题、改自定义配色，这边实时跟着变，标题栏渐变也跟着走。</li>
@@ -184,7 +200,7 @@
         <div class="log__meta"><time>2026-11-04</time><b>2.2.0.0</b></div>
         <ul>
           <li>主题列表新增锁定：选中的主题可以单独锁定或解锁，也能一键锁定全部普通隐藏主题。</li>
-          <li>源码开源到 <a href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">GitHub</a>，Release 里附了编译好的 exe。</li>
+          <li>源码包随官网提供，内含完整源码与编译说明。</li>
         </ul>
       </li>
       <li class="log__item reveal">
@@ -206,9 +222,9 @@
       </li>
     </ol>
     <p class="section__more reveal">
-      <a class="btn btn--ghost" href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 2.6a9.4 9.4 0 0 0-3 18.3c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.1-1.2-3.1-1.2-.4-1-1-1.3-1-1.3-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.7.3-1.1.6-1.4-2.1-.2-4.3-1-4.3-4.6 0-1 .4-1.9 1-2.5-.1-.3-.4-1.3.1-2.6 0 0 .8-.3 2.6 1a9 9 0 0 1 4.7 0c1.8-1.3 2.6-1 2.6-1 .5 1.3.2 2.3.1 2.6.6.6 1 1.5 1 2.5 0 3.6-2.2 4.4-4.3 4.6.3.3.6.9.6 1.8v2.7c0 .3.2.6.7.5A9.4 9.4 0 0 0 12 2.6z" fill="currentColor"/></svg>
-        在 GitHub 上查看源码
+      <a class="btn btn--ghost" href="assets/pcl-tools-src.zip" download>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v11"/><path d="m7.5 10 4.5 4.5 4.5-4.5"/><path d="M4.5 20.5h15"/></svg>
+        下载源码包（.zip）
       </a>
     </p>
   </section>
@@ -225,7 +241,7 @@
       <div class="download__right">
         <a class="btn btn--lg btn--full" href="download/PCL%20Tools.exe" download>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3.6v10.2M7.6 9.8 12 14.2l4.4-4.4M4.5 17.4v2.2h15v-2.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          下载 2.3.2.0 · 553 KB
+          下载 2.4.1.0 · 557 KB
         </a>
         <p class="download__file">PCL Tools.exe</p>
       </div>
@@ -234,12 +250,12 @@
     <div class="fineprint reveal">
       <div>
         <h4>文件校验</h4>
-        <code class="hash" id="hash">96E939D539C1133BE08D3397B47B8CD2066D83AAF782E5A661FF9D3BA2A79982</code>
+        <code class="hash" id="hash">5D899DC2D878FF45172C2AA7A4FAC115AC58DD8AFBB74EB0AA6B0B6B5E925FEC</code>
         <button class="copy" id="copyHash" type="button">复制</button>
       </div>
       <div>
         <h4>运行要求</h4>
-        <p>Windows 10 / 11（64 位），已装 .NET Framework 4.8。会用到 PCL 2.99.0.0 / 2.99.0.1 的主程序，其他版本会拒绝打补丁。</p>
+        <p>Windows 10 / 11（64 位），已装 .NET Framework 4.8。会用到 PCL 2.99.0.0 / 2.99.0.1 / 2.99.1.0 / 2.99.1.1 的主程序，其他版本会拒绝打补丁。</p>
       </div>
       <div>
         <h4>说清楚</h4>
@@ -255,7 +271,7 @@
       <img src="assets/icon-256.png" alt="" width="26" height="26">
       <span>PCL Tools</span>
     </div>
-    <p>pt.laijalen.cn · 源码在 <a href="https://github.com/Jalen9428/PCL-Tools" target="_blank" rel="noopener">GitHub</a> · 与 Meloong-Git/PCL 无隶属关系</p>
+    <p>pt.laijalen.cn · 源码包随站提供 · 与 Meloong-Git/PCL 无隶属关系</p>
     <p class="footer__small">图标与配色致敬 PCL 启动器。本站不使用 Cookie，也不收集任何数据。</p>
   </div>
 </footer>

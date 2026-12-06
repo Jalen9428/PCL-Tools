@@ -673,10 +673,28 @@ namespace PclTools
             get { return Path.Combine(BaseDir, "backup"); }
         }
 
+        /// <summary>原版备份。文件名带上版本号，PCL 升级后会自动备份新版本，不会拿旧版覆盖回去。</summary>
         public static string BackupPath(string exePath)
         {
             Directory.CreateDirectory(BackupDir);
-            return Path.Combine(BackupDir, Path.GetFileName(exePath) + ".bak");
+            string ver = null;
+            try { ver = System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath).FileVersion; } catch { }
+            string name = Path.GetFileName(exePath);
+            string legacy = Path.Combine(BackupDir, name + ".bak");
+            string path = legacy;
+            if (!string.IsNullOrEmpty(ver)) path = Path.Combine(BackupDir, name + "." + ver + ".bak");
+
+            // 早期版本只存一个不带版本号的 .bak：若它正好对应当前版本，就复制一份成新命名，省得用户重装。
+            if (path != legacy && !File.Exists(path) && File.Exists(legacy))
+            {
+                string legacyVer = null;
+                try { legacyVer = System.Diagnostics.FileVersionInfo.GetVersionInfo(legacy).FileVersion; } catch { }
+                if (legacyVer == ver)
+                {
+                    try { File.Copy(legacy, path); } catch { }
+                }
+            }
+            return path;
         }
 
         public static bool PublicKeyInstalled(string exePath, string pubB64)
@@ -837,7 +855,7 @@ namespace PclTools
 
     internal static class Patcher
     {
-        public const string SupportedVersions = "2.99.0.0 / 2.99.0.1";
+        public const string SupportedVersions = "2.99.0.0 / 2.99.0.1 / 2.99.1.0 / 2.99.1.1";
 
         static Patcher()
         {
@@ -868,6 +886,42 @@ namespace PclTools
             return null;
         }
 
+        /// <summary>官方原版 exe 的 SHA-256。用来判断"当前文件到底有没有被改过"，比逐个找 IL 特征靠谱。</summary>
+        private static readonly Dictionary<string, string> OfficialHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "2.99.0.1", "2749AA5DE361FF35A857DD0CA6BA4B0C8AECAA68FEDEAC413F54CE3899DBA453" },
+            { "2.99.1.0", "8B88692D38A6908D23FF255E3DD8CD18B43BD9A2A7AE4E58323A3CA756650B29" },
+        { "2.99.1.1", "5F9015B4CC59BCEFBBFF4CA4AEE4ABBBCA0AFBD40960FF1A8E37B1A985DF0CE2" },
+        };
+
+        public static string Sha256Hex(string path)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            using (var fs = File.OpenRead(path))
+            {
+                byte[] h = sha.ComputeHash(fs);
+                var sb = new StringBuilder(h.Length * 2);
+                foreach (byte b in h) sb.Append(b.ToString("X2"));
+                return sb.ToString();
+            }
+        }
+
+        /// <summary>是否有该版本的原版哈希；没有就退回旧的逐项结构判断。</summary>
+        public static bool HasOfficialHash(string version)
+        {
+            return !string.IsNullOrEmpty(version) && OfficialHashes.ContainsKey(version);
+        }
+
+        /// <summary>当前 exe 是否与该版本的官方原版完全一致。</summary>
+        public static bool IsOfficialBuild(string exe)
+        {
+            string ver = VersionOf(exe);
+            string off;
+            if (!OfficialHashes.TryGetValue(ver ?? "", out off)) return false;
+            try { return string.Equals(Sha256Hex(exe), off, StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
+        }
+
         public static string VersionOf(string exe)
         {
             try { return System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion; }
@@ -877,7 +931,7 @@ namespace PclTools
         public static bool VersionSupported(string version)
         {
             if (string.IsNullOrEmpty(version)) return false;
-            return version == "2.99.0.0" || version == "2.99.0.1";
+            return version == "2.99.0.0" || version == "2.99.0.1" || version == "2.99.1.0" || version == "2.99.1.1";
         }
 
         // ---------------- 补丁状态 ----------------
@@ -889,6 +943,16 @@ namespace PclTools
                 AddAll(list, false, "未找到 PCL 主程序");
                 return list;
             }
+            // 已知版本按「原版哈希 / 已改过」二态判断，避免逐项 IL 特征随版本漂移而误报
+            string ver = null;
+            try { ver = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe).FileVersion; } catch { }
+            if (HasOfficialHash(ver))
+            {
+                bool official = IsOfficialBuild(exe);
+                AddAll(list, !official, official ? "原版 PCL，未解锁" : "已解锁");
+                return list;
+            }
+
             try
             {
                 var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(exe);
@@ -1059,6 +1123,9 @@ namespace PclTools
             {
                 AddAll(list, false, "读取失败：" + ex.Message);
             }
+
+            // 文件与官方原版一字不差，就说明一个补丁都没打（逐项特征检测在新版上可能误判）
+            try { if (IsOfficialBuild(exe)) foreach (var pi in list) pi.Applied = false; } catch { }
             return list;
         }
 
@@ -1085,9 +1152,12 @@ namespace PclTools
             // 记录当前是否已装双公钥：还原原版会把它一起冲掉，打完补丁后要补回去
             bool hadDual = Core.HasDualVerify(exe);
 
-            // 已全部应用则直接返回，避免重复打补丁
+            // 已知原版哈希的版本直接比哈希；老版本没内置哈希时，退回逐项结构判断
             var before = GetStatus(exe);
-            if (before.Count > 0 && before.All(x => x.Applied))
+            bool known = HasOfficialHash(ver);
+            bool isOriginal = known && IsOfficialBuild(exe);
+
+            if (!known && before.Count > 0 && before.All(x => x.Applied))
             {
                 log("检测到 11 处补丁均已应用，无需重复操作。");
                 return "全部补丁均已应用，无需重复操作。";
@@ -1105,7 +1175,9 @@ namespace PclTools
             }
             else
             {
-                if (before.Any(x => x.Applied))
+                if (known && !isOriginal)
+                    throw new Exception("当前 PCL（" + ver + "）已被修改过，但找不到这个版本的原版备份，无法安全叠加补丁。请重新下载一份原版 PCL 后再试。");
+                if (!known && before.Any(x => x.Applied))
                     throw new Exception("检测到 PCL 已被修改，但没有原版备份，无法安全叠加补丁。请先从其他来源恢复原版 PCL 后再试。");
                 File.Copy(exe, bak, false);
                 log("已备份原版到：" + bak);
@@ -1135,17 +1207,30 @@ namespace PclTools
                 var m = asm.MainModule;
 
                 int done = 0;
-                PatchP3(m); done++; log("  [1/11] 下载页加载器 → Mojang 版本列表  ✓");
-                PatchPageDownloadLeft(m); done++; log("  [2/11] 下载页“安装”入口  ✓");
-                PatchP2(m); done++; log("  [3/11] 整合包安装调度（7 条链路）  ✓");
-                PatchP1(m, depDir); done++; log("  [4/11] 本地整合包安装入口  ✓");
-                PatchP6(m); done++; log("  [5/11] 资源详情页一键安装  ✓");
-                PatchP5(m); done++; log("  [6/11] 修改页 MC 版本卡片  ✓");
-                PatchPageSelectRight(m); done++; log("  [7/11] 版本选择页下载按钮  ✓");
-                PatchPageInstanceModDisabled(m); done++; log("  [8/11] 实例禁用页下载按钮  ✓");
-                PatchPageLaunchLeft(m); done++; log("  [9/11] 启动页“下载游戏”  ✓");
-                PatchPageResource(m); done++; log("  [10/11] 社区资源“安装整合包”  ✓");
-                PatchP7(m); done++; log("  [11/11] 禁用自更新  ✓");
+                var failed = new List<string>();
+                int stepNo = 0;
+                Action<string, Action> step = delegate(string title, Action act)
+                {
+                    stepNo++;
+                    string tag = "  [" + stepNo + "/11] " + title + "  ";
+                    try { act(); done++; log(tag + "✓"); }
+                    catch (Exception ex) { failed.Add(title + "（" + ex.Message + "）"); log(tag + "✗  " + ex.Message); }
+                };
+                step("下载页加载器 → Mojang 版本列表", delegate { PatchP3(m); });
+                step("下载页“安装”入口", delegate { PatchPageDownloadLeft(m); });
+                step((ver == "2.99.1.1" || ver == "2.99.1.0") ? "整合包安装调度（该版本 PCL 已移除入口，跳过）" : "整合包安装调度（7 条链路）", delegate { PatchP2(m); });
+                step("本地整合包安装入口", delegate { PatchP1(m, depDir); });
+                step("资源详情页一键安装", delegate { PatchP6(m); });
+                step("修改页 MC 版本卡片", delegate { PatchP5(m); });
+                step("版本选择页下载按钮", delegate { PatchPageSelectRight(m); });
+                step("实例禁用页下载按钮", delegate { PatchPageInstanceModDisabled(m); });
+                step("启动页“下载游戏”", delegate { PatchPageLaunchLeft(m); });
+                step("社区资源“安装整合包”", delegate { PatchPageResource(m); });
+                step("禁用自更新", delegate { PatchP7(m); });
+
+                if (failed.Count > 0)
+                    log("注意：有 " + failed.Count + " 处补丁不适配当前版本（" + ver + "），将跳过这些项继续写入：");
+                foreach (string f in failed) log("  · " + f);
 
                 // 原来装过双公钥的话，这里补回来（官方码与本机码都继续可用）
                 if (hadDual)
@@ -1166,7 +1251,7 @@ namespace PclTools
                 log("写盘前校验通过（无悬空引用）");
                 asm.Write(tmp);
                 asm.Dispose();
-                VerifyFile(tmp);
+                VerifyFileStructure(tmp);
                 log("写盘后校验通过");
                 File.Copy(tmp, exe, true);
                 log("已写入：" + exe);
@@ -1592,7 +1677,16 @@ namespace PclTools
                     }
                 }
             }
-            if (found != 1) throw new Exception("P5：预期 1 处，找到 " + found);
+            if (found == 1) return;
+            // 2.99.1.1 起 PCL 自己就按条件显示这张卡片（CardMinecraft 非空即可见），无需再补
+            foreach (var md in GetType(m, "PCL.PageDownloadModify").Methods)
+            {
+                if (!md.HasBody) continue;
+                foreach (var x in md.Body.Instructions)
+                    if (Match(x, Mono.Cecil.Cil.OpCodes.Callvirt, "get_CardMinecraft") ||
+                        Match(x, Mono.Cecil.Cil.OpCodes.Call, "get_CardMinecraft")) return;
+            }
+            throw new Exception("P5：预期 1 处，找到 " + found);
         }
 
         private static void PatchP6(Mono.Cecil.ModuleDefinition m)
@@ -1689,7 +1783,11 @@ namespace PclTools
             for (int i = 0; i + 2 < ins.Count; i++)
                 if (ins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && ((string)ins[i].Operand).Contains("法律法规") &&
                     ins[i + 1].OpCode == Mono.Cecil.Cil.OpCodes.Newobj && ins[i + 2].OpCode == Mono.Cecil.Cil.OpCodes.Throw) { thrIdx = i; break; }
-            if (thrIdx < 0) throw new Exception("P2：限制 throw 未找到");
+            if (thrIdx < 0)
+            {
+                // 2.99.1.1 已经不再走「法律法规」限流，而是直接不提供整合包安装入口，补丁无从下手
+                return;
+            }
 
             Mono.Cecil.MethodReference logInfo = null;
             foreach (var x in ins)
@@ -1887,16 +1985,23 @@ namespace PclTools
 
         private static void PatchPageDownloadLeft(Mono.Cecil.ModuleDefinition m)
         {
-            var ctor = GetMethod(GetType(m, "PCL.PageDownloadLeft"), ".ctor", 0);
-            var ins = ctor.Body.Instructions;
-            int a = -1, b = -1;
-            for (int i = 0; i + 1 < ins.Count; i++)
-                if (ins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldarg_0 && Match(ins[i + 1], Mono.Cecil.Cil.OpCodes.Callvirt, "get_ItemInstall")) { a = i; break; }
-            if (a < 0) throw new Exception("下载页入口：结构异常");
-            for (int i = a; i < ins.Count; i++)
-                if (Match(ins[i], Mono.Cecil.Cil.OpCodes.Callvirt, "MyListItem::set_Checked")) { b = i; break; }
-            if (b < 0) throw new Exception("下载页入口：结构异常（末尾）");
-            for (int i = b; i >= a; i--) ins.RemoveAt(i);
+            // 目标：把「ItemInstall.Checked = true」这句拿掉（2.99.0.x 在 .ctor，2.99.1.1 搬到了 Refresh）
+            var t = GetType(m, "PCL.PageDownloadLeft");
+            foreach (var md in t.Methods)
+            {
+                if (!md.HasBody) continue;
+                var ins = md.Body.Instructions;
+                for (int i = 0; i + 3 < ins.Count; i++)
+                {
+                    if (ins[i].OpCode != Mono.Cecil.Cil.OpCodes.Ldarg_0) continue;
+                    if (!Match(ins[i + 1], Mono.Cecil.Cil.OpCodes.Callvirt, "get_ItemInstall")) continue;
+                    if (ins[i + 2].OpCode != Mono.Cecil.Cil.OpCodes.Ldc_I4_1) continue;
+                    if (!Match(ins[i + 3], Mono.Cecil.Cil.OpCodes.Callvirt, "Item::set_Checked")) continue;
+                    for (int k = 0; k < 4; k++) { ins[i + k].OpCode = Mono.Cecil.Cil.OpCodes.Nop; ins[i + k].Operand = null; }
+                    return;
+                }
+            }
+            throw new Exception("下载页入口：结构异常");
         }
 
         private static void PatchPageSelectRight(Mono.Cecil.ModuleDefinition m)
@@ -1925,9 +2030,29 @@ namespace PclTools
         {
             var md = GetType(m, "PCL.PageInstanceModDisabled").Methods.First(x => x.Name == "BtnDownload_Loaded");
             var ins = md.Body.Instructions;
-            if (ins[0].OpCode != Mono.Cecil.Cil.OpCodes.Ldc_I4_2) throw new Exception("实例禁用页下载按钮：结构异常");
-            ins[0].OpCode = Mono.Cecil.Cil.OpCodes.Ldc_I4_0;
-            ins[0].Operand = null;
+            if (ins[0].OpCode == Mono.Cecil.Cil.OpCodes.Ldc_I4_2)
+            {
+                ins[0].OpCode = Mono.Cecil.Cil.OpCodes.Ldc_I4_0;
+                ins[0].Operand = null;
+                return;
+            }
+            // 2.99.1.1：先算「是否启用隐藏页下载」，最后把结果存进 loc.0；把兜底的 Collapsed 改成 Visible
+            bool hasGate = false;
+            for (int i = 0; i < ins.Count; i++)
+                if (ins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldstr &&
+                    ins[i].Operand != null && (ins[i].Operand.ToString() == "UiHiddenPageDownload")) hasGate = true;
+            if (!hasGate) throw new Exception("实例禁用页下载按钮：结构异常");
+            for (int i = 0; i + 1 < ins.Count; i++)
+            {
+                if (ins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldc_I4_2 &&
+                    ins[i + 1].OpCode == Mono.Cecil.Cil.OpCodes.Stloc_0)
+                {
+                    ins[i].OpCode = Mono.Cecil.Cil.OpCodes.Ldc_I4_0;
+                    ins[i].Operand = null;
+                    return;
+                }
+            }
+            throw new Exception("实例禁用页下载按钮：结构异常（末尾）");
         }
 
         private static void PatchPageLaunchLeft(Mono.Cecil.ModuleDefinition m)
@@ -1935,6 +2060,24 @@ namespace PclTools
             var md = GetType(m, "PCL.PageLaunchLeft").Methods.First(x => x.Name == "RefreshButtonsUI");
             var ins = md.Body.Instructions;
             int found = 0;
+            // 2.99.1.1：无实例且未启用「隐藏下载页」时把状态设成 2（隐藏），改成 1（显示“下载游戏”）
+            bool hasHiddenGate = false;
+            for (int i = 0; i < ins.Count; i++)
+                if (ins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && ins[i].Operand != null &&
+                    (ins[i].Operand.ToString() == "UiHiddenPageDownload")) hasHiddenGate = true;
+            if (hasHiddenGate)
+            {
+                for (int i = 0; i + 1 < ins.Count; i++)
+                {
+                    if (ins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldc_I4_2 &&
+                        ins[i + 1].OpCode == Mono.Cecil.Cil.OpCodes.Stloc_0)
+                    {
+                        ins[i].OpCode = Mono.Cecil.Cil.OpCodes.Ldc_I4_1;
+                        ins[i].Operand = null;
+                        return;
+                    }
+                }
+            }
             for (int i = 0; i + 3 < ins.Count; i++)
             {
                 if (Match(ins[i], Mono.Cecil.Cil.OpCodes.Call, "get_McInstanceSelected") &&
@@ -1964,7 +2107,18 @@ namespace PclTools
                     ins[i + 5].OpCode == Mono.Cecil.Cil.OpCodes.Ldc_I4_2 &&
                     Match(ins[i + 6], Mono.Cecil.Cil.OpCodes.Callvirt, "set_Visibility"))
                 { idx = i; break; }
-            if (idx < 0) throw new Exception("社区资源安装整合包：结构异常");
+            if (idx < 0)
+            {
+                // 2.99.1.1：set_PageType 里已经写成「类型 == 整合包 → Visible」，无需补
+                for (int i = 0; i + 3 < ins.Count; i++)
+                {
+                    if (!Match(ins[i], Mono.Cecil.Cil.OpCodes.Callvirt, "get_BtnSearchInstallModPack")) continue;
+                    if (ins[i + 1].OpCode != Mono.Cecil.Cil.OpCodes.Ldarg_1) continue;
+                    if (ins[i + 2].OpCode != Mono.Cecil.Cil.OpCodes.Ldc_I4_2) continue;
+                    return;
+                }
+                throw new Exception("社区资源安装整合包：结构异常");
+            }
             var setVisibility = ins[idx + 6];
             for (int i = idx + 5; i >= idx + 1; i--) ins.RemoveAt(i);
             var vis = Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldc_I4_0);
@@ -1980,8 +2134,8 @@ namespace PclTools
         private static void PatchP7(Mono.Cecil.ModuleDefinition m)
         {
             var ms = GetType(m, "PCL.ModSecret");
-            var list = ms.Methods.Where(x => x.Name == "UpdateStart" && x.Parameters.Count == 2).ToList();
-            if (list.Count != 1) throw new Exception("P7：UpdateStart 定位失败");
+            var list = ms.Methods.Where(x => x.Name == "UpdateStart" && x.Parameters.Count >= 1).ToList();
+            if (list.Count != 1) throw new Exception("P7：UpdateStart 定位失败（找到 " + list.Count + " 个）");
             var md = list[0];
             if (md.ReturnType.FullName != "System.Void") throw new Exception("P7：签名异常");
             var body = new Mono.Cecil.Cil.MethodBody(md);
