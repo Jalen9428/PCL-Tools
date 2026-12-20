@@ -855,7 +855,7 @@ namespace PclTools
 
     internal static class Patcher
     {
-        public const string SupportedVersions = "2.99.0.0 / 2.99.0.1 / 2.99.1.0 / 2.99.1.1";
+        public const string SupportedVersions = "2.99.0.0 / 2.99.0.1 / 2.99.1.0 / 2.99.1.1 / 2.99.2.0";
 
         static Patcher()
         {
@@ -892,6 +892,7 @@ namespace PclTools
             { "2.99.0.1", "2749AA5DE361FF35A857DD0CA6BA4B0C8AECAA68FEDEAC413F54CE3899DBA453" },
             { "2.99.1.0", "8B88692D38A6908D23FF255E3DD8CD18B43BD9A2A7AE4E58323A3CA756650B29" },
         { "2.99.1.1", "5F9015B4CC59BCEFBBFF4CA4AEE4ABBBCA0AFBD40960FF1A8E37B1A985DF0CE2" },
+        { "2.99.2.0", "E06BBAF5A26D06105BFDAFACAC8CB9308BDF5725DB5010E332D984CF5411ADD6" },
         };
 
         public static string Sha256Hex(string path)
@@ -931,7 +932,7 @@ namespace PclTools
         public static bool VersionSupported(string version)
         {
             if (string.IsNullOrEmpty(version)) return false;
-            return version == "2.99.0.0" || version == "2.99.0.1" || version == "2.99.1.0" || version == "2.99.1.1";
+            return version == "2.99.0.0" || version == "2.99.0.1" || version == "2.99.1.0" || version == "2.99.1.1" || version == "2.99.2.0";
         }
 
         // ---------------- 补丁状态 ----------------
@@ -1246,7 +1247,7 @@ namespace PclTools
                 };
                 step("下载页加载器 → Mojang 版本列表", delegate { PatchP3(m); });
                 step("下载页“安装”入口", delegate { PatchPageDownloadLeft(m); });
-                step((ver == "2.99.1.1" || ver == "2.99.1.0") ? "整合包安装调度（该版本 PCL 已移除入口，跳过）" : "整合包安装调度（7 条链路）", delegate { PatchP2(m); });
+                step((ver == "2.99.1.1" || ver == "2.99.1.0" || ver == "2.99.2.0") ? "整合包安装调度（该版本 PCL 已移除入口，跳过）" : "整合包安装调度（7 条链路）", delegate { PatchP2(m); });
                 step("本地整合包安装入口", delegate { PatchP1(m, depDir); });
                 step("资源详情页一键安装", delegate { PatchP6(m); });
                 step("修改页 MC 版本卡片", delegate { PatchP5(m); });

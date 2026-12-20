@@ -10,13 +10,13 @@
 | **土豆码** | 识别码探测、土豆码生成/校验、活跃橙解锁、双公钥安装（官方码与本机码都能用） |
 | **今日人品** | 复算 PCL 的「今日人品」：给一个分数找出下一次出现的日期，或给一个日期算出当天分数 |
 
-- 版本：**2.4.1.0**（2026-12-06）
+- 版本：**2.4.2.0**（2026-12-20）
 - 程序：`PCL Tools.exe`（免安装，双击运行；.NET Framework 4.x + **WPF**，单文件，内嵌 Mono.Cecil）
 - 图标：`PCL Tools.ico` —— 在 PCL 六边形轮廓上加橙色 TOOLS 胶囊，已用 `/win32icon` 嵌入 exe
 - 官网：<https://pt.laijalen.cn/>（站点源码见 `site\`，纯静态）
 - 检查更新：底部状态栏「检查更新」/`--update`，读取官网 `version.json`，有新版直接给下载入口
 - 源码：`src\PclWpf.cs`（核心/补丁/命令行/UIA 桥）+ `src\MainWindowWpf.cs`（WPF 界面）+ `src\JrrpCalc.cs`（今日人品算法），可用 `csc` 重新编译，见第九节
-- 适配：**PCL 2.99.1.1（快照版 build 420）**，同时兼容 2.99.0.0 / 2.99.0.1
+- 适配：**PCL 2.99.2.0（快照版 build 422）**，同时兼容 2.99.0.0 / 2.99.0.1 / 2.99.1.0 / 2.99.1.1
 - 界面：**WPF 无边框圆角窗口（8px）+ 仿 PCL 标题栏**（主题色渐变、Logo、导航胶囊、最小化/关闭、按住顶栏拖动），页面切换带滑入 + 淡入动画；按钮为 WPF 原生圆角模板，配色按 PCL 当前主题（读取 `Setup.ini` 的 `UiLauncherTheme`，用 PCL 同一套 HSL 参数计算），**主题或自定义配色变化时窗口颜色实时跟随**
 
 ![PCL Tools 主界面](docs/shot-main.png)
@@ -121,9 +121,9 @@ PCL Tools.exe --unpatch-download
 - 补丁会**禁用 PCL 自更新**。PCL 的更新路径不止设置页按钮，还有服务器经 `ServerConfig` 下发的静默更新命令；如果不处理，补丁版会被官方版悄悄覆盖。禁用后公告、下载镜像等联网功能不受影响。
 - PCL 更新（重装）到新版本后，补丁会失效；重新点一次「一键解锁」即可（工具会按版本重新检测，不重复备份）。
 - 本工具只修改本机 exe，**请勿分发补丁后的 PCL**；这是 PCL 作者面对真实合规压力做出的决定，请尊重。
-- 支持版本：`2.99.0.0` / `2.99.0.1` / `2.99.1.1`。其他版本会拒绝执行，避免破坏文件结构。
-- 版本判断方式：工具内置了上述三个版本原版 exe 的 SHA-256，**比对哈希**而不是逐条猜 IL 特征，PCL 小改也不会误报「未解锁」。
-- 备份按版本命名：`backup\Plain Craft Launcher 2.exe.2.99.1.1.bak`，升级 PCL 后不会拿旧备份把程序降级。
+- 支持版本：`2.99.0.0` / `2.99.0.1` / `2.99.1.0` / `2.99.1.1` / `2.99.2.0`。其他版本会拒绝执行，避免破坏文件结构。
+- 版本判断方式：工具内置了上述五个版本原版 exe 的 SHA-256，**比对哈希**而不是逐条猜 IL 特征，PCL 小改也不会误报「未解锁」。
+- 备份按版本命名：`backup\Plain Craft Launcher 2.exe.2.99.2.0.bak`，升级 PCL 后不会拿旧备份把程序降级。
 
 ---
 
@@ -326,7 +326,7 @@ PCL Tools.exe --selftest              全套自检
 
 ## 七、验证记录
 
-- **下载解锁**：对 2.99.1.1（build 420）实测，11 处补丁全部应用（其中「整合包安装调度」在该版本已被 PCL 移除入口，自动跳过）；对 2.99.0.1（build 416）实测，11 处补丁全部应用；启动 PCL 后日志出现 `切换主要页面：Download`，并加载 `DlClientListLoader`、OptiFine / Fabric / NeoForge 列表（见 `PCL\Log1.txt`）；下载页完整显示「原版游戏 / 社区资源」与「开始下载」。
+- **下载解锁**：对 2.99.2.0（build 422）实测，11 处补丁全部应用（该版本社区资源新增「地图」一栏，补丁后正常显示）；对 2.99.1.1（build 420）实测，11 处补丁全部应用（其中「整合包安装调度」在该版本已被 PCL 移除入口，自动跳过）；对 2.99.0.1（build 416）实测，11 处补丁全部应用；启动 PCL 后日志出现 `切换主要页面：Download`，并加载 `DlClientListLoader`、OptiFine / Fabric / NeoForge 列表（见 `PCL\Log1.txt`）；下载页完整显示「原版游戏 / 社区资源」与「开始下载」。
 - **星空蓝按钮（第 16 个）**：补丁后打开「设置 → 个性化」，主题列表最后一行出现「星空蓝」单选按钮（UI 自动化枚举到 `星空蓝`，界面截图见 `docs/shot-theme.png`）；点击「龙猫蓝」→ `Setup.ini` 变为 `UiLauncherTheme:0`，点击「星空蓝」→ 变回 `UiLauncherTheme:42`，日志打印 `[ModSecret] 刷新主题：42`；鼠标悬停读取到的 ToolTip 为 `生命、宇宙以及一切的终极答案...`（42 的出处，见 3.2）。
 - **单独撤销**：`--restore-update` 后补丁状态中「禁用自更新」变回 `[ ]`、PCL 启动正常；`--hide-theme42` 后「星空蓝主题按钮」变回 `[ ]`，重启 PCL 设置页恢复为 15 个主题按钮；再执行 `--patch-download` 会先还原原版再重打 11 处，状态回到 11/11。
 - **还原**：`--unpatch-download` 后 exe SHA-256 回到 `2749AA5DE361FF35A857DD0CA6BA4B0C8AECAA68FEDEAC413F54CE3899DBA453`（6,019,072 字节）。
@@ -342,7 +342,7 @@ PCL Tools.exe --selftest              全套自检
 ```text
 识别码        （工具自动探测，见 --state）
 本机公钥      RUNTMSAAAAAB1wMNFXNOo+xdQmLluAX7r6OcslxShJHwEQ0EGRju51tqcbh8t8uSOVi2q1KXNX+mUU9id9V6DCFagfBYKjkG2
-PCL 主程序    （自动定位，2.99.1.1 / build 420）
+PCL 主程序    （自动定位，2.99.2.0 / build 422）
 下载功能      已解锁（11 / 11 补丁）
 当前主题      UiLauncherTheme:42（星空蓝）
 原版备份      backup\Plain Craft Launcher 2.exe.bak
@@ -421,7 +421,7 @@ csc /target:winexe /out:"PCL Tools.exe" /optimize+ /codepage:65001 ^
 | 分支重建 | 资源详情页 `ToListItem` 前插入 `TargetResourceType == ModPack` 判断，构造 `MyListItem/MyIconButton` 双委托 |
 | 方法体桩化 | `ModSecret.UpdateStart` → 单条 `ret` |
 
-覆盖 PCL 2.99.0.0 / 2.99.0.1 / 2.99.1.0 / 2.99.1.1 的方法签名与局部变量布局；版本不符时工具拒绝执行。
+覆盖 PCL 2.99.0.0 / 2.99.0.1 / 2.99.1.0 / 2.99.1.1 / 2.99.2.0 的方法签名与局部变量布局；版本不符时工具拒绝执行。
 
 ---
 
@@ -472,10 +472,10 @@ site\
 
 ## 十三、源码与发布
 
-- 源码包：随官网提供（`site/assets/pcl-tools-src.zip`），内含 `src\`、`README.md`、`LICENSE`、`PCL Tools.ico` 与编译命令，**不含官网源码**。
-- 程序下载：官网 `download/PCL Tools.exe`（与源码包里的 `AssemblyInfo.cs` 版本号一致）。
+- 源码：<https://github.com/Jalen9428/PCL-Tools>（MIT）。仓库**不含官网源码**，只有 `src\` 四个 .cs、`README.md`、`LICENSE`、`PCL Tools.ico` 与 `docs\` 截图。
+- 程序下载：官网 `download/PCL Tools.exe`（与仓库里的 `AssemblyInfo.cs` 版本号一致）。
 - 版本号对应关系：`AssemblyInfo.cs` 的 `AssemblyVersion` = 官网 `version.json` 的 `version`。
-- 早期版本曾推送到 GitHub（仓库已不可用，账号被永久封禁），此后只随官网发源码包。
+- 每个版本打 tag 并建 Release，Release 里附该版本编译好的 `PCL-Tools.exe`。
 - 仓库结构（不带本地备份与截图原件）：
 
 ```text
