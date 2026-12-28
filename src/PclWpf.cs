@@ -1767,14 +1767,13 @@ namespace PclTools
                 if (ins[k].OpCode.Name.StartsWith("ldloc")) { dupLocal = ins[k]; break; }
             if (dupLocal == null) throw new Exception("P6：HasDuplicates 局部变量未找到");
             var after = ins[blockEnd + 1];
-            var orig = new List<Mono.Cecil.Cil.Instruction>();
-            for (int i = blockStart; i <= blockEnd; i++) orig.Add(ins[i]);
+            var originalStart = ins[blockStart];
 
             var nb = new List<Mono.Cecil.Cil.Instruction>();
             nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldarg_0));
             nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldfld, trf));
             nb.Add(I4(2));
-            nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Bne_Un, orig[0]));
+            nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Bne_Un, originalStart));
             nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Ldarg_1));
             nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Callvirt, childrenOp));
             nb.Add(CloneLocal(verLocal));
@@ -1789,12 +1788,38 @@ namespace PclTools
             nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Callvirt, addOp));
             nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Pop));
             nb.Add(Mono.Cecil.Cil.Instruction.Create(Mono.Cecil.Cil.OpCodes.Br, after));
-            nb.AddRange(orig);
+
+            // P6 会使跨过新增代码的短跳转超出 sbyte 范围。Cecil 写盘时不会自动扩展，
+            // 且扩展一条跳转也可能使另一条越界，因此统一展开本方法的短分支。
+            foreach (var instruction in ins)
+                if (instruction.OpCode.OperandType == OperandType.ShortInlineBrTarget)
+                    instruction.OpCode = LongBranch(instruction.OpCode);
 
             init.Body.MaxStackSize = 8;
-            for (int i = blockEnd; i >= blockStart; i--) ins.RemoveAt(i);
             int idx = blockStart;
             foreach (var x in nb) ins.Insert(idx++, x);
+        }
+
+        private static OpCode LongBranch(OpCode opcode)
+        {
+            switch (opcode.Code)
+            {
+                case Code.Br_S: return OpCodes.Br;
+                case Code.Brfalse_S: return OpCodes.Brfalse;
+                case Code.Brtrue_S: return OpCodes.Brtrue;
+                case Code.Beq_S: return OpCodes.Beq;
+                case Code.Bge_S: return OpCodes.Bge;
+                case Code.Bgt_S: return OpCodes.Bgt;
+                case Code.Ble_S: return OpCodes.Ble;
+                case Code.Blt_S: return OpCodes.Blt;
+                case Code.Bne_Un_S: return OpCodes.Bne_Un;
+                case Code.Bge_Un_S: return OpCodes.Bge_Un;
+                case Code.Bgt_Un_S: return OpCodes.Bgt_Un;
+                case Code.Ble_Un_S: return OpCodes.Ble_Un;
+                case Code.Blt_Un_S: return OpCodes.Blt_Un;
+                case Code.Leave_S: return OpCodes.Leave;
+                default: throw new InvalidOperationException("P6：未知短跳转 " + opcode);
+            }
         }
 
         private static Mono.Cecil.Cil.Instruction CloneLocal(Mono.Cecil.Cil.Instruction src)
