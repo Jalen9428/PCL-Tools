@@ -960,6 +960,15 @@ namespace PclTools
                         var asm0 = Mono.Cecil.AssemblyDefinition.ReadAssembly(exe);
                         try
                         {
+                            foreach (var item in list)
+                            {
+                                if (item.Name == "整合包安装调度")
+                                    item.Applied = PackDispatchReady(asm0.MainModule);
+                                else if (item.Name == "资源详情页一键安装")
+                                    item.Applied = PackListReady(asm0.MainModule);
+                                else continue;
+                                if (!item.Applied) item.Detail = "请用新版工具重新应用下载补丁";
+                            }
                             TypeDefinition ms0 = asm0.MainModule.GetType("PCL.ModSecret");
                             if (ms0 != null)
                             {
@@ -1019,10 +1028,7 @@ namespace PclTools
                 TypeDefinition mm = m.GetType("PCL.ModModpack");
                 if (mm != null)
                 {
-                    var mi3 = mm.Methods.FirstOrDefault(x => x.Name == "ModpackInstall" && x.Parameters.Count == 3);
-                    if (mi3 != null && mi3.HasBody)
-                        foreach (var ins in mi3.Body.Instructions)
-                            if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Switch) { p2 = true; break; }
+                    p2 = PackDispatchReady(m);
                     var mi0 = mm.Methods.FirstOrDefault(x => x.Name == "ModpackInstall" && x.Parameters.Count == 0);
                     if (mi0 != null && mi0.HasBody)
                         foreach (var ins in mi0.Body.Instructions)
@@ -1035,10 +1041,7 @@ namespace PclTools
                 TypeDefinition prd = m.GetType("PCL.PageDownloadResourceDetail");
                 if (prd != null)
                 {
-                    var mi = prd.Methods.FirstOrDefault(x => x.Name == "InitializeStackResourceVersions");
-                    if (mi != null && mi.HasBody)
-                        foreach (var ins in mi.Body.Instructions)
-                            if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldftn && ins.Operand.ToString().Contains("Install_Click")) { p6 = true; break; }
+                    p6 = PackListReady(m);
                 }
                 list.Add(new PatchInfo("资源详情页一键安装", "整合包资源恢复“安装”按钮（P6）", p6));
 
@@ -1247,7 +1250,7 @@ namespace PclTools
                 };
                 step("下载页加载器 → Mojang 版本列表", delegate { PatchP3(m); });
                 step("下载页“安装”入口", delegate { PatchPageDownloadLeft(m); });
-                step((ver == "2.99.1.1" || ver == "2.99.1.0" || ver == "2.99.2.0") ? "整合包安装调度（该版本 PCL 已移除入口，跳过）" : "整合包安装调度（7 条链路）", delegate { PatchP2(m); });
+                step("整合包安装调度（拖入与在线安装）", delegate { PatchP2(m); });
                 step("本地整合包安装入口", delegate { PatchP1(m, depDir); });
                 step("资源详情页一键安装", delegate { PatchP6(m); });
                 step("修改页 MC 版本卡片", delegate { PatchP5(m); });
@@ -1280,7 +1283,7 @@ namespace PclTools
                 log("写盘前校验通过（无悬空引用）");
                 asm.Write(tmp);
                 asm.Dispose();
-                VerifyFileStructure(tmp);
+                VerifyFileStructure(tmp, true);
                 log("写盘后校验通过");
                 File.Copy(tmp, exe, true);
                 log("已写入：" + exe);
@@ -1725,6 +1728,46 @@ namespace PclTools
             throw new Exception("P5：预期 1 处，找到 " + found);
         }
 
+        private static bool PackDispatchReady(ModuleDefinition m)
+        {
+            var t = m.GetType("PCL.ModModpack");
+            var f = t == null ? null : t.Methods.FirstOrDefault(x => x.Name == "ModpackInstall" && x.Parameters.Count == 3);
+            if (f == null || !f.HasBody) return false;
+            var il = f.Body.Instructions;
+            return il.Any(x => x.OpCode == OpCodes.Switch)
+                && il.Any(x => Match(x, OpCodes.Call, "ModModpack::InstallPackModrinth("))
+                && il.Any(x => Match(x, OpCodes.Call, "ModModpack::InstallPackCurseForge("))
+                && !il.Any(x => Match(x, OpCodes.Ldstr, "不再提供 MC 下载功能"));
+        }
+
+        // VB 会生成一个参数转换委托，将版本行点击转给 Install_Click。
+        private static bool IsInstallHandler(Instruction x)
+        {
+            var handler = x.Operand as MethodDefinition;
+            return x.OpCode == OpCodes.Ldftn && handler != null &&
+                (handler.Name == "Install_Click" || (handler.HasBody &&
+                 handler.Body.Instructions.Any(y => Match(y, OpCodes.Call, "PageDownloadResourceDetail::Install_Click("))));
+        }
+
+        private static bool PackListReady(ModuleDefinition m)
+        {
+            var t = m.GetType("PCL.PageDownloadResourceDetail");
+            var f = t == null ? null : t.Methods.FirstOrDefault(x => x.Name == "InitializeStackResourceVersions");
+            if (f == null || !f.HasBody) return false;
+            var il = f.Body.Instructions;
+            return il.Any(IsInstallHandler) && il.Any(x => Match(x, OpCodes.Ldftn, "::Save_Click("))
+                && !il.Any(x => Match(x, OpCodes.Call, "ModSecret::get_HasDeveloperKey("));
+        }
+
+        private static void ClearInstructions(Instruction first, int count)
+        {
+            for (int i = 0; i < count; i++, first = first.Next)
+            {
+                first.OpCode = OpCodes.Nop;
+                first.Operand = null;
+            }
+        }
+
         private static void PatchP6(Mono.Cecil.ModuleDefinition m)
         {
             var prd = GetType(m, "PCL.PageDownloadResourceDetail");
@@ -1738,6 +1781,22 @@ namespace PclTools
             var iconCtor = iconEh.Methods.First(x => x.Name == ".ctor");
 
             var ins = init.Body.Instructions;
+            // 新版已内置两种行模板。保留资源类型判断、安装委托、另存图标和原有循环。
+            for (int i = 0; i + 14 < ins.Count; i++)
+            {
+                if (!Match(ins[i], OpCodes.Call, "ModSecret::get_HasDeveloperKey(")) continue;
+                if ((ins[i+1].OpCode.Code != Code.Brfalse_S && ins[i+1].OpCode.Code != Code.Brfalse) ||
+                    ins[i+2].OpCode != OpCodes.Ldarg_0 || ins[i+3].Operand != trf ||
+                    ins[i+4].OpCode != OpCodes.Ldc_I4_2 ||
+                    (ins[i+5].OpCode.Code != Code.Bne_Un_S && ins[i+5].OpCode.Code != Code.Bne_Un) ||
+                    ins[i+1].Operand != ins[i+5].Operand || !IsInstallHandler(ins[i+10]) ||
+                    ins[i+13].Operand != save)
+                    throw new Exception("P6：整合包版本行模板不匹配");
+                ClearInstructions(ins[i], 2);
+                return;
+            }
+
+            // 老版本没有安装行模板，需要构造双委托。
             int blockStart = -1, blockEnd = -1;
             Mono.Cecil.MethodReference childrenOp = null, toListOp = null, addOp = null;
             for (int i = 0; i + 8 < ins.Count; i++)
@@ -1840,13 +1899,28 @@ namespace PclTools
             var body = mi3.Body;
             var ins = body.Instructions;
 
+            // 2.99.2 仍保留完整的格式分派。只处理辨认压缩包之后、switch 之前的固定异常，
+            // 保留损坏文件、重复实例、格式错误等所有原有检查。
+            for (int i = 0; i + 6 < ins.Count; i++)
+            {
+                if (!Match(ins[i+2], OpCodes.Ldstr, "不再提供 MC 下载功能")) continue;
+                if (!Match(ins[i], OpCodes.Call, "ModSecret::get_HasDeveloperKey(") ||
+                    (ins[i+1].OpCode.Code != Code.Brtrue_S && ins[i+1].OpCode.Code != Code.Brtrue) ||
+                    ins[i+1].Operand != ins[i+5] || !Match(ins[i+3], OpCodes.Newobj, "System.Exception::.ctor(System.String)") ||
+                    ins[i+4].OpCode != OpCodes.Throw || !ins[i+5].OpCode.Name.StartsWith("ldloc") ||
+                    ins[i+6].OpCode != OpCodes.Switch)
+                    throw new Exception("P2：整合包安装调度结构不匹配");
+                ClearInstructions(ins[i], 5);
+                return;
+            }
+
             int thrIdx = -1;
             for (int i = 0; i + 2 < ins.Count; i++)
                 if (ins[i].OpCode == Mono.Cecil.Cil.OpCodes.Ldstr && ((string)ins[i].Operand).Contains("法律法规") &&
                     ins[i + 1].OpCode == Mono.Cecil.Cil.OpCodes.Newobj && ins[i + 2].OpCode == Mono.Cecil.Cil.OpCodes.Throw) { thrIdx = i; break; }
             if (thrIdx < 0)
             {
-                // 2.99.1.1 已经不再走「法律法规」限流，而是直接不提供整合包安装入口，补丁无从下手
+                if (!PackDispatchReady(m)) throw new Exception("P2：找不到可用的整合包安装调度");
                 return;
             }
 
@@ -2348,10 +2422,16 @@ namespace PclTools
             if (bad > 0) throw new Exception("写盘前校验失败：" + bad + " 处悬空引用");
         }
 
-        private static void VerifyFileStructure(string path)
+        private static void VerifyFileStructure(string path, bool checkPacks = false)
         {
             var asm = Mono.Cecil.AssemblyDefinition.ReadAssembly(path);
-            try { Verify(asm.MainModule); } finally { asm.Dispose(); }
+            try
+            {
+                Verify(asm.MainModule);
+                if (checkPacks && (!PackDispatchReady(asm.MainModule) || !PackListReady(asm.MainModule)))
+                    throw new Exception("整合包安装调度或详情页校验失败，未写入补丁。");
+            }
+            finally { asm.Dispose(); }
         }
 
         private static void VerifyFile(string path)
@@ -2381,9 +2461,7 @@ namespace PclTools
             bool p2 = false, p1 = false;
             if (mm != null)
             {
-                var mi3 = mm.Methods.FirstOrDefault(x => x.Name == "ModpackInstall" && x.Parameters.Count == 3);
-                if (mi3 != null && mi3.HasBody)
-                    foreach (var ins in mi3.Body.Instructions) if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Switch) { p2 = true; break; }
+                p2 = PackDispatchReady(m);
                 var mi0 = mm.Methods.FirstOrDefault(x => x.Name == "ModpackInstall" && x.Parameters.Count == 0);
                 if (mi0 != null && mi0.HasBody)
                     foreach (var ins in mi0.Body.Instructions)
@@ -2395,10 +2473,7 @@ namespace PclTools
             bool p6 = false;
             if (prd != null)
             {
-                var mi = prd.Methods.FirstOrDefault(x => x.Name == "InitializeStackResourceVersions");
-                if (mi != null && mi.HasBody)
-                    foreach (var ins in mi.Body.Instructions)
-                        if (ins.OpCode == Mono.Cecil.Cil.OpCodes.Ldftn && ins.Operand.ToString().Contains("Install_Click")) { p6 = true; break; }
+                p6 = PackListReady(m);
             }
             list.Add(new PatchInfo("资源详情页一键安装", "", p6));
             var ms = m.GetType("PCL.ModSecret");
